@@ -88,6 +88,7 @@ for(let i=0;i<135;i++){
   rocks.push({id:`rock-${sc}`,x,z,y,hp:4,index:sc++,radius:rad,sy});
 }
 trunk.count=crowns.count=tc;stones.count=sc;scene.add(trunk,crowns,stones);trunk.instanceMatrix.needsUpdate=crowns.instanceMatrix.needsUpdate=stones.instanceMatrix.needsUpdate=true;
+trunk.computeBoundingSphere();crowns.computeBoundingSphere();stones.computeBoundingSphere();
 
 function addSolid(x,z,halfX,halfZ,yaw=0){solidBoxes.push({x,z,halfX,halfZ,yaw})}
 function worldBlocked(x,z,y,ignore=null){
@@ -259,7 +260,7 @@ function start(){
   bindingAction=null;
   if(state.hp<=0){openMenu('dead');return;}
   menuKind=null;panel.classList.add('hidden');state.paused=false;audio.start(state.settings.volume);
-  renderer.domElement.requestPointerLock?.()?.catch?.(()=>notify('Кликните по игре, чтобы включить управление мышью'));
+  try{const p=renderer.domElement.requestPointerLock?.();if(p?.catch)p.catch(()=>notify('Кликните по игре, чтобы включить управление мышью (ПКМ — вращать камеру)'));}catch{}
 }
 function saveGame(){
   state.enemyState=enemies.map(({x,z,hp,alive,respawn,attack,cacheOre})=>({x,z,hp,alive,respawn,attack,cacheOre:cacheOre||0}));
@@ -390,9 +391,25 @@ window.addEventListener('keydown',e=>{
 window.addEventListener('keyup',e=>keys.delete(e.code));
 window.addEventListener('blur',()=>{keys.clear();mouseDown=false;if(!state.paused)openMenu('pause');});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&!state.paused)openMenu('pause');});
-document.addEventListener('pointerlockchange',()=>{pointer=document.pointerLockElement===renderer.domElement;if(!pointer){mouseDown=false;if(!state.paused)openMenu('pause');}});
-document.addEventListener('mousemove',e=>{if(pointer&&!state.paused){player.yaw-=e.movementX*.0023*state.settings.sensitivity;player.pitch=clamp(player.pitch-e.movementY*.0018*state.settings.sensitivity,-.3,.9);}});
-renderer.domElement.addEventListener('mousedown',e=>{if(e.button!==0||state.paused)return;if(!pointer){renderer.domElement.requestPointerLock?.();return;}if(buildType){placeBuilding();return;}mouseDown=true;action();});
+document.addEventListener('pointerlockchange',()=>{
+  const locked=document.pointerLockElement===renderer.domElement;
+  if(pointer&&!locked){mouseDown=false;if(!state.paused)openMenu('pause');}
+  pointer=locked;
+});
+document.addEventListener('pointerlockerror',()=>{});
+document.addEventListener('mousemove',e=>{
+  if(!state.paused&&(pointer||(e.buttons&2))){
+    player.yaw-=e.movementX*.0023*state.settings.sensitivity;
+    player.pitch=clamp(player.pitch-e.movementY*.0018*state.settings.sensitivity,-.3,.9);
+  }
+});
+renderer.domElement.addEventListener('contextmenu',e=>e.preventDefault());
+renderer.domElement.addEventListener('mousedown',e=>{
+  if(e.button!==0||state.paused)return;
+  if(!pointer){try{const p=renderer.domElement.requestPointerLock?.();if(p?.catch)p.catch(()=>{});}catch{}}
+  if(buildType){placeBuilding();return;}
+  mouseDown=true;action();
+});
 window.addEventListener('mouseup',()=>mouseDown=false);
 window.addEventListener('wheel',e=>{if(!state.paused)player.dist=clamp(player.dist+e.deltaY*.009,3,13);});
 window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
@@ -410,20 +427,54 @@ function getCrosshairTargetPoint(range=90){
   return {point:aimRaycaster.ray.origin.clone().add(aimRaycaster.ray.direction.clone().multiplyScalar(range)),enemyMesh:null};
 }
 
-function closestTarget(range=4.2){
+function getMeleeHit(reach=5.2){
+  aimRaycaster.setFromCamera(new THREE.Vector2(0,0),camera);
+  const objects=[...enemies.filter(e=>e.alive).map(e=>e.group),...buildings.values()];
+  if(!state.cave)objects.push(trunk,crowns,stones);
+  const hits=aimRaycaster.intersectObjects(objects,true);
+  for(const hit of hits){
+    const pointDist=Math.hypot(hit.point.x-player.x,hit.point.z-player.z);
+    if(pointDist>reach||Math.abs(hit.point.y-(player.y+1.2))>4.5)continue;
+    if(hit.object===trunk||hit.object===crowns){
+      const tree=trees[hit.instanceId];
+      if(tree?.alive)return {kind:'gather',target:tree};
+      continue;
+    }
+    if(hit.object===stones){
+      const rock=rocks.find(r=>r.index===hit.instanceId);
+      if(rock)return {kind:'gather',target:rock};
+      continue;
+    }
+    let node=hit.object;
+    while(node&&node.parent&&node.parent!==scene)node=node.parent;
+    const enemy=enemies.find(e=>e.alive&&e.group===node);
+    if(enemy)return {kind:'enemy',target:enemy};
+    for(const [record,model] of buildings){
+      if(model===node)return {kind:'structure',target:record};
+    }
+  }
+  return null;
+}
+
+function closestTarget(range=5.0){
   const fx=-Math.sin(player.yaw),fz=-Math.cos(player.yaw);let best=null,bd=range;
   if(state.cave)return null;
   for(const t of [...trees.filter(t=>t.alive),...rocks,...enemies.filter(e=>e.alive)]){
     const dx=t.x-player.x,dz=t.z-player.z,d=Math.hypot(dx,dz);
-    if(d<bd&&(dx*fx+dz*fz)/Math.max(d,.01)>.35){best=t;bd=d;}
+    const effDist=Math.max(0,d-(t.radius||0));
+    if(effDist<bd&&(d<2.0||(dx*fx+dz*fz)/Math.max(d,.01)>.25)){best=t;bd=effDist;}
   }
   return best;
 }
-function closestStructure(range=3.8){
+function closestStructure(range=4.5){
   const fx=-Math.sin(player.yaw),fz=-Math.cos(player.yaw);let best=null,bd=range;
   for(const b of state.structures){
-    const dx=b.x-player.x,dz=b.z-player.z,d=Math.hypot(dx,dz);
-    if(d<bd&&(dx*fx+dz*fz)/Math.max(d,.01)>.35){best=b;bd=d;}
+    const boxes=buildingBoxes(b);
+    const points=boxes.length?boxes.map(box=>({x:box.x,z:box.z,r:Math.max(box.halfX,box.halfZ)})):[{x:b.x,z:b.z,r:1.8}];
+    for(const pt of points){
+      const dx=pt.x-player.x,dz=pt.z-player.z,d=Math.hypot(dx,dz),effDist=Math.max(0,d-pt.r);
+      if(effDist<bd&&(d<2.4||(dx*fx+dz*fz)/Math.max(d,.01)>.2)){best=b;bd=effDist;}
+    }
   }
   return best;
 }
@@ -437,7 +488,9 @@ function gather(t){
     state.harvested.push(t.id);
     if(rock){state.stone+=2;state.gatheredStone+=2;const ore=tool==='pickaxe'?2:1;state.ore+=ore;rocks.splice(rocks.indexOf(t),1);notify(`+2 камня · +${ore} руды`);}
     else{state.wood+=3;state.gatheredWood+=3;state.berries++;t.alive=false;notify('+3 дерева · +1 ягода');}
-    checkQuest();
+    checkQuest();refresh();
+  }else{
+    notify(`${rock?'Камень':'Дерево'}: прочность ${t.hp}/${rock?4:5}`);
   }
 }
 
@@ -480,10 +533,29 @@ function blockedLine(from,to){
   return boxes.some(box=>[.2,.4,.6,.8].some(t=>insideBox(from.x+(to.x-from.x)*t,from.z+(to.z-from.z)*t,box,.08)));
 }
 
+function breakStructure(struct,tool){
+  if(struct.hp===undefined)struct.hp=struct.type==='wall'?8:struct.type==='door'?6:8;
+  const dmg=tool==='axe'||tool==='pickaxe'?3:tool==='spear'?2:1;
+  struct.hp-=dmg;
+  if(struct.hp<=0){
+    const model=buildings.get(struct);
+    if(model)scene.remove(model);
+    buildings.delete(struct);
+    const idx=state.structures.indexOf(struct);
+    if(idx!==-1)state.structures.splice(idx,1);
+    state.wood+=2;
+    audio.play('build');
+    notify(`Постройка (${labels[struct.type]||'стена'}) разрушена! +2 дерева`);
+    checkQuest();refresh();
+  }else{
+    notify(`Удар по постройке (${labels[struct.type]||'стена'}): прочность ${struct.hp}`);
+  }
+}
+
 function action(){
   if(hitCooldown>0||state.paused||state.hp<=0)return;
   const tool=state.equipped;
-  hitCooldown=tool==='pistol'?.30:tool==='bow'?.85:(tool==='axe'||tool==='pickaxe')?.45:tool==='spear'?.55:.85;
+  hitCooldown=tool==='pistol'?.30:tool==='bow'?.85:(tool==='axe'||tool==='pickaxe')?.40:tool==='spear'?.52:.55;
   animations.player.strike();
 
   // PISTOL SHOOTING WITH PRECISE CROSSHAIR AIM
@@ -532,10 +604,22 @@ function action(){
   }
 
   audio.play('hit');
-  const target=closestTarget(tool==='spear'?5.5:4.2);
+  const reach=tool==='spear'?6.0:5.2;
+  const rayHit=getMeleeHit(reach);
+  if(rayHit){
+    if(rayHit.kind==='structure'){breakStructure(rayHit.target,tool);return;}
+    if(rayHit.kind==='enemy'){
+      const dmg=tool==='spear'?4:tool==='axe'?(state.ironAxe?5:3):tool==='pickaxe'?(state.ironPickaxe?4:2):1;
+      damageEnemy(rayHit.target,dmg);
+      return;
+    }
+    if(rayHit.kind==='gather'){gather(rayHit.target);return;}
+  }
+
+  const target=closestTarget(reach);
   if(target){
-    if(blockedLine(player,target)){notify('Препятствие закрывает цель');return;}
     if(enemies.includes(target)){
+      if(blockedLine(player,target)){notify('Препятствие закрывает цель');return;}
       const dmg=tool==='spear'?4:tool==='axe'?(state.ironAxe?5:3):tool==='pickaxe'?(state.ironPickaxe?4:2):1;
       damageEnemy(target,dmg);
     }else{
@@ -545,23 +629,8 @@ function action(){
   }
 
   // BREAK WALLS / STRUCTURES
-  const struct=closestStructure(3.8);
-  if(struct){
-    if(struct.hp===undefined)struct.hp=struct.type==='wall'?8:struct.type==='door'?6:8;
-    const dmg=tool==='axe'||tool==='pickaxe'?3:tool==='spear'?2:1;
-    struct.hp-=dmg;
-    if(struct.hp<=0){
-      scene.remove(buildings.get(struct));
-      buildings.delete(struct);
-      state.structures.splice(state.structures.indexOf(struct),1);
-      state.wood+=2;
-      audio.play('build');
-      notify(`Постройка (${labels[struct.type]||'стена'}) разрушена! +2 дерева`);
-      checkQuest();refresh();
-    }else{
-      notify(`Удар по постройке! Прочность: ${struct.hp}`);
-    }
-  }
+  const struct=closestStructure(4.5);
+  if(struct)breakStructure(struct,tool);
 }
 
 function interact(){

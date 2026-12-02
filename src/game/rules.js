@@ -95,7 +95,11 @@ export function useItem(state, key) {
     return 'Вы выпили сырую воду';
   }
   if (key === 'torch') { state.torchOn = !state.torchOn; return state.torchOn ? 'Факел зажжён (согревает)' : 'Факел потушен'; }
-  if (['axe', 'pickaxe', 'spear', 'bow', 'pistol'].includes(key)) { state.equipped = key; return `Экипировано: ${labels[key]}`; }
+  if (['axe', 'pickaxe', 'spear', 'bow', 'pistol'].includes(key)) {
+    if (state.equipped === key) { state.equipped = 'hands'; return 'Оружие убрано · Руки'; }
+    state.equipped = key;
+    return `Экипировано: ${labels[key]}`;
+  }
   return 'Этот предмет используется через меню';
 }
 
