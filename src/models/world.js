@@ -69,13 +69,11 @@ export function createShelter() {
 export function createCave() {
   const group = new THREE.Group(); group.name = 'cave';
   mesh(group, 'cave-floor', bevelBox(28, .5, 11), 'stone', '#717b73', [-13, -5.25, 0]);
-  const vault = new THREE.SphereGeometry(1, 18, 12);
-  for (let i = 0; i < vault.index.count; i += 3) {
-    const b = vault.index.getX(i + 1); vault.index.setX(i + 1, vault.index.getX(i + 2)); vault.index.setX(i + 2, b);
-  }
-  for (let i = 0; i < vault.attributes.normal.array.length; i++) vault.attributes.normal.array[i] *= -1;
-  const ceiling = mesh(group, 'cave-vault', vault, 'stone', '#555e58', [-13, -1, 0]);
-  ceiling.scale.set(15, 6, 7);
+  mesh(group, 'cave-roof', bevelBox(28,.5,11), 'stone', '#555e58', [-13,1,0]);
+  mesh(group, 'south-wall', bevelBox(28,6,.5), 'stone', '#555e58', [-13,-2,5.5]);
+  mesh(group, 'north-west-wall', bevelBox(3,6,.5), 'stone', '#555e58', [-25.5,-2,-5.5]);
+  mesh(group, 'north-east-wall', bevelBox(19,6,.5), 'stone', '#555e58', [-8.5,-2,-5.5]);
+  mesh(group, 'west-wall', bevelBox(.5,6,11), 'stone', '#555e58', [-27.5,-2,0]);
   for (let i = 0; i <= 12; i++) {
     const angle = i / 12 * Math.PI;
     const stone = mesh(group, 'arch-stone', crag(1, 1, i), 'stone', i % 2 ? '#879186' : '#a0a59a', [Math.sin(i * 7) * .2, 3 + Math.sin(angle) * 4.3, Math.cos(angle) * 4.3]);

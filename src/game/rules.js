@@ -1,5 +1,10 @@
+import { loadBindings } from './controls.js';
+import { caveWalkable } from './adventure.js';
 export const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
 export const labels = {
+  rod: 'Удочка', bait: 'Наживка', rawFish: 'Сырая рыба', cookedFish: 'Жареная рыба',
+  garden: 'Грядка', seeds: 'Семена', vegetables: 'Овощи', artifact: 'Артефакт',
+  circuit: 'Плата радио', antenna: 'Антенна', battery: 'Аккумулятор',
   wood: 'Дерево', stone: 'Камень', ore: 'Руда', berries: 'Ягоды', meat: 'Сырое мясо',
   cookedMeat: 'Жареное мясо', dirtyWater: 'Грязная вода', cleanWater: 'Чистая вода',
   axe: 'Топор', pickaxe: 'Кирка', spear: 'Копьё', bow: 'Лук', arrows: 'Стрелы',
@@ -7,9 +12,14 @@ export const labels = {
   pistol: 'Пистолет', bullets: 'Патроны', heavyArmor: 'Тяжёлая броня',
   wall: 'Стена', floor: 'Пол', door: 'Дверь', roof: 'Крыша', chest: 'Сундук', bed: 'Кровать', campfire: 'Костёр',
 };
-export const buildingTypes = ['floor', 'wall', 'door', 'roof', 'chest', 'bed', 'campfire'];
+export const buildingTypes = ['floor', 'wall', 'door', 'roof', 'chest', 'bed', 'campfire', 'garden'];
 export const hotbar = ['berries', 'cookedMeat', 'cleanWater', 'axe', 'pickaxe', 'spear', 'bow', 'pistol'];
 export const recipes = {
+  rod: { cost: { wood: 4, stone: 1 }, unique: true },
+  bait: { cost: { berries: 1 }, amount: 3 },
+  seeds: { cost: { berries: 1 }, amount: 2 },
+  garden: { cost: { wood: 4, stone: 2 } },
+  cookedFish: { cost: { rawFish: 1, wood: 1 }, fire: true },
   axe: { cost: { wood: 3, stone: 2 }, unique: true },
   pickaxe: { cost: { wood: 3, stone: 4 }, unique: true },
   spear: { cost: { wood: 4, stone: 2 }, unique: true },
@@ -36,8 +46,9 @@ export function createState() {
     bleeding: 0, sick: 0, waveTimer: 180, waveCount: 0, day: 1, time: 8,
     paused: true, cave: false, torchOn: false, equipped: 'hands', quest: 0,
     gatheredWood: 0, gatheredStone: 0, nightDay: 0, caveExplored: false,
+    fishing: 0, ruinsExplored: false, golemDefeated: false, signalSent: false, rescued: false, escaped: false, rescueTimer: 0,
     spawn: null, markers: [], structures: [], harvested: [], enemyState: [], seed: 1,
-    settings: { volume: .35, sensitivity: 1, quality: 'medium' } };
+    settings: { volume: .35, sensitivity: 1, quality: 'medium', language: 'ru', bindings: loadBindings() } };
 }
 
 export function craftReason(state, key, nearFire = false) {
@@ -60,10 +71,10 @@ export function craftItem(state, key, nearFire) {
 
 export function useItem(state, key) {
   if (!state[key]) return 'Предмета нет — изготовьте или найдите его';
-  if (key === 'berries' || key === 'cookedMeat') {
+  if (['berries', 'cookedMeat', 'cookedFish', 'vegetables'].includes(key)) {
     if (state.food >= 100) return 'Вы уже сыты';
     state[key]--;
-    state.food = clamp(state.food + (key === 'berries' ? 22 : 48), 0, 100);
+    state.food = clamp(state.food + ({ berries: 22, cookedMeat: 48, cookedFish: 40, vegetables: 28 }[key]), 0, 100);
     if (key === 'berries') state.water = clamp(state.water + 7, 0, 100);
     if (state.bleeding > 0) { state.bleeding = Math.max(0, state.bleeding - 4); }
     return `Использовано: ${labels[key]}`;
@@ -91,7 +102,13 @@ export function useItem(state, key) {
 export const quests = [
   'Соберите 3 дерева и 2 камня', 'Изготовьте топор в меню Q',
   'Укрытие: пол, 3 стены, дверь и крыша', 'Переживите ночь: оставайтесь живы до рассвета',
-  'Войдите в пещеру и исследуйте её глубину', 'Остров освоен! Развивайте базу и исследуйте мир',
+  'Войдите в пещеру и исследуйте её глубину', 'Исследуйте руины: найдите плату радио и записку',
+  'Найдите артефакт: северный проход пещеры, затем восток',
+  'Победите Древнего Голема, который просыпается ночью',
+  'Соберите детали радио: руины, затонувший корабль, заброшенный лагерь',
+  'Восстановите радиостанцию у начального лагеря и подайте сигнал',
+  'Дождитесь спасателей и вернитесь к радиостанции',
+  'Вы спасены! Можно продолжить свободное выживание',
 ];
 export function advanceQuest(state) {
   const old = state.quest;
@@ -108,6 +125,12 @@ export function advanceQuest(state) {
     if (state.nightDay && state.day > state.nightDay && state.time >= 6 && state.time < 20) state.quest++;
   }
   if (state.quest === 4 && state.caveExplored) state.quest++;
+  if (state.quest === 5 && state.ruinsExplored) state.quest++;
+  if (state.quest === 6 && state.artifact) state.quest++;
+  if (state.quest === 7 && state.golemDefeated) state.quest++;
+  if (state.quest === 8 && state.circuit && state.antenna && state.battery) state.quest++;
+  if (state.quest === 9 && state.signalSent) state.quest++;
+  if (state.quest === 10 && state.escaped) state.quest++;
   return state.quest !== old;
 }
 
@@ -184,8 +207,10 @@ export function loadSave(raw) {
       if (Number.isFinite(source[key])) state[key] = clamp(source[key], 0, ['hp', 'food', 'water', 'temp', 'stamina'].includes(key) ? 100 : 4294967295);
     }
     state.seed = Math.floor(state.seed); state.nightDay = Math.floor(state.nightDay);
-    state.day = Math.max(1, Math.floor(state.day)); state.time %= 24; state.quest = Math.min(5, Math.floor(state.quest));
-    for (const key of ['cave', 'torchOn', 'caveExplored', 'caveLoot']) state[key] = source[key] === true;
+    state.day = Math.max(1, Math.floor(state.day)); state.time %= 24; state.quest = Math.min(quests.length - 1, Math.floor(state.quest));
+    for (const key of ['cave', 'torchOn', 'caveExplored', 'caveLoot', 'ruinsExplored', 'golemDefeated', 'signalSent', 'rescued', 'escaped']) state[key] = source[key] === true;
+    state.rescueTimer = Number.isFinite(source.rescueTimer) ? clamp(source.rescueTimer, 0, 60) : 60;
+    state.fishing = Number.isFinite(source.fishing) ? clamp(source.fishing, 0, 6) : 0;
     if (['axe','pickaxe','spear','bow','pistol'].includes(source.equipped) && state[source.equipped]) state.equipped = source.equipped;
     if (source.weapon === 1) state.axe = Math.max(1, state.axe);
     if (Number.isFinite(source.wallKit)) state.wall = Math.max(state.wall, clamp(Math.floor(source.wallKit),0,100000));
@@ -195,7 +220,10 @@ export function loadSave(raw) {
     state.spawn = position(source.spawn) && Math.hypot(source.spawn.x,source.spawn.z)<=146 ? { x: source.spawn.x, z: source.spawn.z } : null;
     state.markers = (Array.isArray(source.markers) ? source.markers : []).filter(position).slice(0, 20).map(p => ({ x: p.x, z: p.z }));
     state.structures = (Array.isArray(source.structures) ? source.structures : []).filter(b => position(b) && buildingTypes.includes(b.type) && Number.isFinite(b.y) && b.y >= -10 && b.y < 40 && Number.isFinite(b.yaw)).slice(0, 500).map(b => ({ type: b.type, x: b.x, y: b.y, z: b.z, yaw: b.yaw, open: b.open === true,
-      items: b.type==='chest' ? Object.fromEntries(['wood', 'stone', 'ore', 'berries', 'meat', 'cookedMeat', 'dirtyWater', 'cleanWater', 'arrows', 'bullets'].map(k => [k, Number.isFinite(b.items?.[k]) ? clamp(Math.floor(b.items[k]), 0, 100000) : 0])) : {} }));
+      planted: b.type === 'garden' && b.planted === true,
+      growth: Number.isFinite(b.growth) ? clamp(b.growth, 0, 120) : 0,
+      moisture: Number.isFinite(b.moisture) ? clamp(b.moisture, 0, 120) : 0,
+      items: b.type==='chest' ? Object.fromEntries(['wood', 'stone', 'ore', 'berries', 'meat', 'cookedMeat', 'rawFish', 'cookedFish', 'seeds', 'vegetables', 'bait', 'dirtyWater', 'cleanWater', 'arrows', 'bullets'].map(k => [k, Number.isFinite(b.items?.[k]) ? clamp(Math.floor(b.items[k]), 0, 100000) : 0])) : {} }));
     state.harvested = [...new Set((Array.isArray(source.harvested) ? source.harvested : []).filter(id => typeof id === 'string' && /^(tree|rock)-\d{1,3}$/.test(id)))].slice(0,435);
     state.enemyState = (Array.isArray(source.enemyState) ? source.enemyState : []).slice(0,25).map(e => position(e) && Number.isFinite(e.hp) && Number.isFinite(e.respawn) ? {
       x:e.x,z:e.z,hp:clamp(e.hp,0,120),alive:e.alive===true&&e.hp>0,respawn:clamp(e.respawn,0,300),attack:Number.isFinite(e.attack)?clamp(e.attack,0,1.2):1,cacheOre:clamp(Number(e.cacheOre)||0,0,3),
@@ -203,8 +231,9 @@ export function loadSave(raw) {
     state.settings.volume = Number.isFinite(source.settings?.volume) ? clamp(source.settings.volume, 0, 1) : .35;
     state.settings.sensitivity = Number.isFinite(source.settings?.sensitivity) ? clamp(source.settings.sensitivity, .3, 2.5) : 1;
     state.settings.quality = ['low', 'medium', 'high'].includes(source.settings?.quality) ? source.settings.quality : 'medium';
+    state.settings.bindings = loadBindings(source.settings?.bindings);
     const player = position(data.player) && Math.hypot(data.player.x,data.player.z)<=146 ? { x: data.player.x, z: data.player.z } : { x: 0, z: 0 };
-    if (state.cave && (player.x < -87 || player.x > -64.5 || Math.abs(player.z+24)>4.5)) state.cave=false;
+    if (state.cave && !caveWalkable(player.x,player.z)) state.cave=false;
     return { state, player };
   } catch { return null; }
 }

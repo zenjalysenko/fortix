@@ -7,6 +7,9 @@ import { createState, loadSave, seededRandom, labels, recipes, hotbar, buildingT
 import { createBuilding, buildingBoxes, placement, placementReason } from './game/buildings.js';
 import { createAudio } from './game/audio.js';
 import { equipModels } from './game/equipment.js';
+import { locations, fish, garden, updateAdventure, explore, caveWalkable } from './game/adventure.js';
+import { createAdventureLandmark, createCavePassages } from './game/adventure-models.js';
+import { defaultBindings, controlLabels, keyName, rebind } from './game/controls.js';
 
 let saved = null;
 try { saved = loadSave(localStorage.getItem('fortinex-save')); } catch { /* Storage may be disabled. */ }
@@ -96,7 +99,7 @@ function worldBlocked(x,z,y,ignore=null){
   return false;
 }
 function blockedAt(x,z){
-  if(state.cave)return x<caveX-27||x>caveX-4.5||Math.abs(z-caveZ)>4.5;
+  if(state.cave)return !caveWalkable(x,z);
   return worldBlocked(x,z,player.y)||enemies.some(e=>e.alive&&Math.hypot(x-e.x,z-e.z)<(e.isBoss?2.2:1.2));
 }
 function placeLandmark(model,x,y,z){model.position.set(x,y,z);scene.add(model);for(const b of model.userData.colliders||[])addSolid(x+b.x,z+b.z,b.halfX,b.halfZ);return model}
@@ -104,6 +107,8 @@ const campX=18,campZ=5,campY=terrain(campX,campZ);placeLandmark(createShelter(),
 const caveX=-60,caveZ=-24,caveY=terrain(caveX,caveZ);placeLandmark(createCave(),caveX,caveY,caveZ);
 const crystal=createCrystal();crystal.position.set(caveX+4,caveY+1,caveZ-4);scene.add(crystal);const caveLight=new THREE.PointLight('#54e9d1',25,20);caveLight.position.copy(crystal.position);scene.add(caveLight);
 const ruinX=-30,ruinZ=37,ruinY=terrain(ruinX,ruinZ);placeLandmark(createRuins(),ruinX,ruinY,ruinZ);
+for(const p of locations.filter(p=>p.id!=='ruins')) placeLandmark(createAdventureLandmark(p.id),p.id==='wreck'?p.x+7:p.x,p.id==='wreck'?-.7:terrain(p.x,p.z),p.z);
+const passages=createCavePassages();passages.position.set(caveX,caveY,caveZ);scene.add(passages);
 
 const moteGeo=new THREE.BufferGeometry(),moteData=[];for(let i=0;i<500;i++)moteData.push(rand(-125,125),rand(1,18),rand(-125,125));moteGeo.setAttribute('position',new THREE.Float32BufferAttribute(moteData,3));const motes=new THREE.Points(moteGeo,new THREE.PointsMaterial({color:'#f1e5ab',size:.11,transparent:true,opacity:.5}));scene.add(motes);
 
@@ -166,8 +171,10 @@ const enemies=enemyConfigs.map((cfg,i)=>{
 });
 
 const hiddenMatrix=new THREE.Matrix4().makeScale(0,0,0);
-for(const t of trees)if(state.harvested.includes(t.id)){t.alive=false;trunk.setMatrixAt(t.index,hiddenMatrix);crowns.setMatrixAt(t.index,hiddenMatrix);}
-for(let i=rocks.length-1;i>=0;i--)if(state.harvested.includes(rocks[i].id)){stones.setMatrixAt(rocks[i].index,hiddenMatrix);rocks.splice(i,1);}
+// Clear new landmarks after generation so existing seeds keep their resource IDs and positions.
+const clearedForStory=o=>locations.some(p=>p.id!=='ruins'&&Math.hypot(o.x-p.x,o.z-p.z)<10);
+for(const t of trees)if(state.harvested.includes(t.id)||clearedForStory(t)){t.alive=false;trunk.setMatrixAt(t.index,hiddenMatrix);crowns.setMatrixAt(t.index,hiddenMatrix);}
+for(let i=rocks.length-1;i>=0;i--)if(state.harvested.includes(rocks[i].id)||clearedForStory(rocks[i])){stones.setMatrixAt(rocks[i].index,hiddenMatrix);rocks.splice(i,1);}
 const animations=createAnimations({scene,avatar,enemies,trunk,crowns,stones,trees,rocks,camp:new THREE.Vector3(campX,campY+.35,campZ)});
 const buildings=new Map();
 function addBuilding(record){
@@ -184,12 +191,33 @@ const muzzleLight=new THREE.PointLight('#ffdd55',0,18);scene.add(muzzleLight);
 
 const keys=new Set();
 let pointer=false,mouseDown=false,elapsed=0,selected=0,hitCooldown=0,toastTimer=0,saveTimer=0,uiTimer=0,stepTimer=0;
-let menuKind='start',activeChest=null,buildType=null,buildYaw=0,preview=null,candidate=null,invalidPlacement='',lastHud='';
+let menuKind='start',activeChest=null,buildType=null,buildYaw=0,preview=null,candidate=null,invalidPlacement='',lastHud='',bindingAction=null;
 const projectiles=[];
 const compass=document.createElement('div');compass.className='compass';document.querySelector('.ui').append(compass);
 const controls=document.createElement('div');controls.className='controls';controls.textContent='1–8 предметы · X взять · Shift бег · Двойной Пробел прыжок · E действие · Q крафт · B стройка · M карта · Esc меню';document.querySelector('.ui').append(controls);
 
-function notify(text){toast.textContent=text;toast.classList.add('show');toastTimer=3.5;}
+function notify(text){toast.textContent=boundText(text);toast.classList.add('show');toastTimer=3.5;}
+function boundText(text){
+  const actions={WASD:'forward',Shift:'sprint',Esc:'pause',E:'interact',I:'inventory',Q:'craft',B:'build',R:'rotate',M:'map',P:'marker',X:'use',F:'torch','Пробел':'jump'};
+  return text.replace(/WASD|Shift|Esc|\b[EIQBRMPXF]\b|Пробел/g,key=>key==='WASD'?['forward','left','back','right'].map(a=>keyName(state.settings.bindings[a])).join(' / '):keyName(state.settings.bindings[actions[key]]));
+}
+function held(action){return keys.has(state.settings.bindings[action]);}
+function isKey(action,code){return state.settings.bindings[action]===code;}
+function atShore(){return !state.cave&&Math.hypot(player.x,player.z)>138;}
+function nearbyLocation(){return !state.cave&&locations.find(p=>Math.hypot(player.x-p.x,player.z-p.z)<4);}
+function collectWater(){
+  if(!state.flask){notify('Сначала изготовьте флягу в меню крафта');return;}
+  const available=4-state.dirtyWater-state.cleanWater;
+  if(available<=0){notify('Фляга полна');return;}
+  state.dirtyWater+=available;notify(`Набрано ${available} порций воды. Очистите её у костра`);saveGame();refresh();
+}
+function updateGardenModels(){
+  for(const [record,model] of buildings)if(record.type==='garden'){
+    const crops=model.getObjectByName('crops');crops.visible=!!record.planted;
+    crops.scale.y=.2+(record.growth||0)/120*.8;
+  }
+  passages.getObjectByName('story-artifact').visible=!state.artifact;
+}
 function button(action,text,extra=''){return `<button class="btn" data-action="${action}" ${extra}>${text}</button>`;}
 function nearFire(){return !state.cave&&(Math.hypot(player.x-campX,player.z-campZ)<7||state.structures.some(b=>b.type==='campfire'&&Math.hypot(player.x-b.x,player.z-b.z)<4));}
 function nearbyBuilding(type){return state.structures.filter(b=>(!type||b.type===type)&&Math.hypot(player.x-b.x,player.z-b.z)<3.5).sort((a,b)=>Math.hypot(player.x-a.x,player.z-a.z)-Math.hypot(player.x-b.x,player.z-b.z))[0];}
@@ -203,27 +231,32 @@ function openMenu(kind){
 }
 function renderMenu(){
   let html='';
-  if(menuKind==='start')html=`<div class="eyebrow">FORTINEX · ОСТРОВ ВЫЖИВАНИЯ</div><h1>Свой путь.<br>Своё убежище.</h1><p>Собирайте ресурсы, развивайте оружие, стройте базу и переживите атаки врагов и боссов!</p><div class="actions">${button('resume',saved?'Продолжить':'Начать игру')}${button('new','Новый остров')}${button('settings','Настройки')}</div><div class="menu-note">${help}</div>`;
+  if(menuKind==='shore')html=`<h1>Морской берег</h1><p>Удочка: ${state.rod?'есть':'нужно изготовить'} · Наживка: ${state.bait} · Сырая рыба: ${state.rawFish}</p><p>Забросьте удочку и оставайтесь у берега 6 секунд. Рыбу готовьте у костра.</p>${button('fish','Забросить удочку',!state.rod||!state.bait||state.fishing?'disabled':'')}${button('water','Набрать воду')}${button('resume','Вернуться')}`;
+  if(menuKind==='victory')html=`<div class="eyebrow">СИГНАЛ УСЛЫШАН</div><h1>Вы спасены!</h1><p>Вы исследовали остров, нашли артефакт, победили Древнего Голема и восстановили радиостанцию. Экспедиция завершилась на ${state.day}-й день.</p><p>Ваш остров сохранён. Можно вернуться к свободному выживанию.</p>${button('resume','Продолжить выживание')}${button('new','Новый остров')}`;
+  if(menuKind==='start')html=`<div class="eyebrow">FORTINEX · ОСТРОВ ВЫЖИВАНИЯ</div><h1>Свой путь.<br>Своё убежище.</h1><p>Собирайте ресурсы, стройте базу, рыбачьте и выращивайте еду. Исследуйте остров и восстановите радиостанцию, чтобы спастись!</p><div class="actions">${button('resume',saved?'Продолжить':'Начать игру')}${button('new','Новый остров')}${button('settings','Настройки')}</div><div class="menu-note">${help}</div>`;
   if(menuKind==='pause')html=`<div class="eyebrow">ДЕНЬ ${state.day} · ОСТРОВ ВЫЖИВАНИЯ</div><h1>Привал</h1><div class="actions">${button('resume','Продолжить')}${button('save','Сохранить')}${button('settings','Настройки')}${button('map','Карта')}</div><div class="menu-note">${help}</div>`;
-  if(menuKind==='inventory')html=`<h1>Инвентарь</h1>${inventory()}<p>Выберите слот 1–8 и нажмите X. Броня защищает автоматически. Сырое мясо сначала приготовьте.</p>${button('resume','Вернуться · I')}`;
+  if(menuKind==='inventory')html=`<h1>Инвентарь</h1>${inventory()}<p>Выберите слот 1–8 и нажмите X. Броня защищает автоматически. Сырое мясо и рыбу сначала приготовьте.</p>${button('resume','Вернуться · I')}`;
   if(menuKind==='craft'||menuKind==='fire'){
     const fire=nearFire();const keys=Object.keys(recipes).filter(k=>menuKind!=='fire'||recipes[k].fire);
-    html=`<div class="eyebrow">${fire?'У КОСТРА':'ПОХОДНАЯ МАСТЕРСКАЯ'}</div><h1>${menuKind==='fire'?'Костёр':'Крафт'}</h1><p>Костёр расходует дерево для приготовления, плавки патронов, пистолета и брони.</p><div class="recipes">${keys.map(k=>{const reason=craftReason(state,k,fire);return button(`craft:${k}`,`${labels[k]}${recipes[k].amount?` ×${recipes[k].amount}`:''}<small>${Object.entries(recipes[k].cost).map(([item,count])=>`${labels[item]} ${count}`).join(' · ')}</small>${reason?`<small>${reason}</small>`:''}`,reason?'disabled':'');}).join('')}</div>${inventory()}${button('resume','Вернуться · Q')}`;
+    html=`<div class="eyebrow">${fire?'У КОСТРА':'ПОХОДНАЯ МАСТЕРСКАЯ'}</div><h1>${menuKind==='fire'?'Костёр':'Крафт'}</h1><p>Костёр расходует дерево на приготовление еды, очистку воды и изготовление снаряжения.</p><div class="recipes">${keys.map(k=>{const reason=craftReason(state,k,fire);return button(`craft:${k}`,`${labels[k]}${recipes[k].amount?` ×${recipes[k].amount}`:''}<small>${Object.entries(recipes[k].cost).map(([item,count])=>`${labels[item]} ${count}`).join(' · ')}</small>${reason?`<small>${reason}</small>`:''}`,reason?'disabled':'');}).join('')}</div>${inventory()}${button('resume','Вернуться · Q')}`;
   }
-  if(menuKind==='build')html=`<h1>Строительство</h1><p>Сначала изготовьте набор в Q. Пол задаёт сетку 4 × 4 м; стены и двери встают на её край. Крыша, кровать и сундук требуют пола.</p><div class="recipes">${buildingTypes.map(k=>button(`build:${k}`,`${labels[k]} <small>Наборов: ${state[k]}</small>`,state[k]?'':'disabled')).join('')}</div><p>Зелёная схема — можно строить, красная — препятствие. ЛКМ на установленную стену — ломать её. R: поворот на 90°.</p>${button('craft','Изготовить наборы')}${button('resume','Вернуться')}`;
+  if(menuKind==='build')html=`<h1>Строительство</h1><p>Сначала изготовьте набор в Q. Пол задаёт сетку 4 × 4 м; стены и двери встают на её край. Крыша, кровать и сундук требуют пола. Грядку ставьте на ровную землю.</p><div class="recipes">${buildingTypes.map(k=>button(`build:${k}`,`${labels[k]} <small>Наборов: ${state[k]}</small>`,state[k]?'':'disabled')).join('')}</div><p>Зелёная схема — можно строить, красная — препятствие. ЛКМ на установленную стену — ломать её. R: поворот на 90°.</p>${button('craft','Изготовить наборы')}${button('resume','Вернуться')}`;
   if(menuKind==='dead')html=`<div class="eyebrow">ПУТЬ ПРОДОЛЖАЕТСЯ</div><h1>Вас победили</h1><p>${state.spawn?'Возрождение у вашей кровати.':'Постройте кровать и активируйте её клавишей E, чтобы сохранить точку возрождения.'} Инвентарь и база сохраняются.</p>${button('respawn','Возродиться')}`;
   if(menuKind==='settings')html=`<h1>Настройки</h1><label class="setting">Громкость <input id="volume" type="range" min="0" max="1" step="0.05" value="${state.settings.volume}"></label><label class="setting">Чувствительность мыши <input id="sensitivity" type="range" min="0.3" max="2.5" step="0.1" value="${state.settings.sensitivity}"></label><label class="setting">Качество графики <select id="quality"><option value="low">Низкое</option><option value="medium">Среднее</option><option value="high">Высокое</option></select></label><p>Низкое качество отключает тени и уменьшает разрешение. Изменения сохраняются автоматически.</p>${button('sound','Прослушать звук')}${button('resume','Вернуться')}`;
-  if(menuKind==='map')html=`<h1>Карта острова</h1>${mapMarkup()}<p>Зелёный: лагерь · Голубой: источник · Фиолетовый: пещера · Белый: вы · Жёлтый: ваши метки · Квадраты: база.</p><div class="actions">${button('marker','Отметить моё место')}${button('clear-markers','Очистить метки')}${button('resume','Вернуться · M')}</div>`;
+  if(menuKind==='map')html=`<h1>Карта острова</h1>${mapMarkup()}<p>На карте отмечены лагеря, руины, пещера, корабль, радиостанция, источник и ваша база. Белая точка — вы, жёлтые — ваши метки.</p><div class="actions">${button('marker','Отметить моё место')}${button('clear-markers','Очистить метки')}${button('resume','Вернуться · M')}</div>`;
   if(menuKind==='chest'&&activeChest){
-    html=`<h1>Сундук</h1><p>Каждое нажатие переносит одну единицу. Вещи остаются здесь после возрождения и перезапуска.</p><div class="storage">${['wood','stone','ore','berries','meat','cookedMeat','dirtyWater','cleanWater','arrows','bullets'].map(k=>`<div class="storage-row"><span>${labels[k]}<small>При себе: ${state[k]} · В сундуке: ${activeChest.items[k]||0}</small></span>${button(`store:${k}`,'→',state[k]?'':'disabled')}${button(`take:${k}`,'←',activeChest.items[k]?'':'disabled')}</div>`).join('')}</div>${button('resume','Вернуться')}`;
+    html=`<h1>Сундук</h1><p>Каждое нажатие переносит одну единицу. Вещи остаются здесь после возрождения и перезапуска.</p><div class="storage">${['wood','stone','ore','berries','meat','cookedMeat','rawFish','cookedFish','seeds','vegetables','bait','dirtyWater','cleanWater','arrows','bullets'].map(k=>`<div class="storage-row"><span>${labels[k]}<small>При себе: ${state[k]} · В сундуке: ${activeChest.items[k]||0}</small></span>${button(`store:${k}`,'→',state[k]?'':'disabled')}${button(`take:${k}`,'←',activeChest.items[k]?'':'disabled')}</div>`).join('')}</div>${button('resume','Вернуться')}`;
   }
-  card.innerHTML=html;
+  if(menuKind==='inventory')html+=`<h2>Еда</h2><div class="actions">${['cookedFish','vegetables'].map(k=>button(`eat:${k}`,`${labels[k]} (${state[k]})`,state[k]?'':'disabled')).join('')}</div><p>Удочка и наживка — действие у моря. Грядки: посадить → полить водой из фляги → собрать урожай.</p>`;
+  if(menuKind==='settings')html+=`<label class="setting">Язык <select aria-label="Язык интерфейса"><option value="ru">Русский</option></select></label><h2>Управление</h2><p>Нажмите кнопку и нужную клавишу. Занятые клавиши меняются местами. 1–8: слоты, ЛКМ: атака, колесо: камера.</p>${bindingAction?`<p role="status">Нажмите клавишу для действия «${controlLabels[bindingAction]}»</p>`:''}<div class="binding-grid">${Object.keys(defaultBindings).map(a=>button(`bind:${a}`,`${controlLabels[a]}: ${keyName(state.settings.bindings[a])}`)).join('')}</div>${button('reset-bindings','Сбросить управление')}`;
+  card.innerHTML=menuKind==='settings'?html:boundText(html);
   if(menuKind==='settings'){
     card.querySelector('#quality').value=state.settings.quality;
     for(const key of ['volume','sensitivity','quality'])card.querySelector(`#${key}`).oninput=e=>{state.settings[key]=key==='quality'?e.target.value:Number(e.target.value);applySettings();saveGame();};
   }
 }
 function start(){
+  bindingAction=null;
   if(state.hp<=0){openMenu('dead');return;}
   menuKind=null;panel.classList.add('hidden');state.paused=false;audio.start(state.settings.volume);
   renderer.domElement.requestPointerLock?.()?.catch?.(()=>notify('Кликните по игре, чтобы включить управление мышью'));
@@ -252,6 +285,11 @@ card.addEventListener('click',e=>{
   const target=e.target.closest('[data-action]');if(!target||target.disabled)return;
   const [action,key]=target.dataset.action.split(':');
   if(action==='resume')start();
+  else if(action==='bind'){bindingAction=key;renderMenu();}
+  else if(action==='reset-bindings'){state.settings.bindings={...defaultBindings};bindingAction=null;saveGame();renderMenu();refresh();}
+  else if(action==='fish'){notify(fish(state,atShore()));saveGame();start();}
+  else if(action==='water'){collectWater();renderMenu();}
+  else if(action==='eat'){notify(useItem(state,key));saveGame();renderMenu();refresh();}
   else if(action==='new'){try{localStorage.removeItem('fortinex-save');location.reload();}catch{notify('Хранилище браузера недоступно');}}
   else if(action==='save'){if(saveGame())notify('Остров и инвентарь сохранены');}
   else if(action==='respawn')respawn();
@@ -271,7 +309,7 @@ card.addEventListener('click',e=>{
 
 function mapMarkup(){
   const point=(x,z,color,label,size=3)=>`<circle cx="${x}" cy="${z}" r="${size}" fill="${color}"/><text x="${x+5}" y="${z-5}">${label}</text>`;
-  return `<svg class="island-map" viewBox="-165 -165 330 330" role="img" aria-label="Карта острова с позицией игрока и метками"><rect x="-165" y="-165" width="330" height="330" fill="#203f4c"/><circle r="146" fill="#506951" stroke="#a3b89a" stroke-width="3"/><path d="M-150 0H150 M0-150V150" stroke="#ffffff18"/><text x="-5" y="-152">N</text>${state.structures.map(b=>`<rect x="${b.x-2}" y="${b.z-2}" width="4" height="4" fill="#c5a777"/>`).join('')}${point(18,5,'#d1edb5','Лагерь')}${point(-60,-24,'#b2a2ff','Пещера')}${point(24,-12,'#77e2ef','Источник')}${point(-30,37,'#bbb','Руины')}${state.markers.map((m,i)=>point(m.x,m.z,'#ffd575',String(i+1))).join('')}${state.spawn?point(state.spawn.x,state.spawn.z,'#f4bb94','Кровать'):''}${point(player.x,player.z,'#fff','Вы',4)}</svg>`;
+  return `<svg class="island-map" viewBox="-165 -165 330 330" role="img" aria-label="Карта острова с позицией игрока и метками"><rect x="-165" y="-165" width="330" height="330" fill="#203f4c"/><circle r="146" fill="#506951" stroke="#a3b89a" stroke-width="3"/><path d="M-150 0H150 M0-150V150" stroke="#ffffff18"/><text x="-5" y="-152">N</text>${state.structures.map(b=>`<rect x="${b.x-2}" y="${b.z-2}" width="4" height="4" fill="#c5a777"/>`).join('')}${point(18,5,'#d1edb5','Лагерь')}${point(-60,-24,'#b2a2ff','Пещера')}${point(24,-12,'#77e2ef','Источник')}${locations.map(p=>point(p.x,p.z,'#e9be87',p.name)).join('')}${state.markers.map((m,i)=>point(m.x,m.z,'#ffd575',String(i+1))).join('')}${state.spawn?point(state.spawn.x,state.spawn.z,'#f4bb94','Кровать'):''}${point(player.x,player.z,'#fff','Вы',4)}</svg>`;
 }
 function addMarker(){if(state.markers.length>=20){notify('Лимит: 20 меток. Удалите старые на карте');return;}state.markers.push({x:Math.round(player.x),z:Math.round(player.z)});saveGame();notify('Место отмечено на карте · M');}
 function refresh(){
@@ -282,11 +320,12 @@ function refresh(){
   document.querySelector('#stamina').style.width=(state.stamina||100)+'%';
   document.querySelector('#clock').textContent=`ДЕНЬ ${String(state.day).padStart(2,'0')} · ${String(Math.floor(state.time)).padStart(2,'0')}:${String(Math.floor(state.time%1*60)).padStart(2,'0')}`;
   const icons=['❋','♨','◉','⚒','⛏','↟','➶','🔫'];
-  const html=hotbar.map((key,i)=>`<button class="slot ${selected===i?'active':''} ${state.equipped===key?'equipped':''}" data-slot="${i}" title="${labels[key]} · ${i+1}, X"><small>${i+1}</small><span>${icons[i]}</span><b>${state[key]}</b><em>${labels[key]}</em></button>`).join('');
+  const html=hotbar.map((key,i)=>`<button class="slot ${selected===i?'active':''} ${state.equipped===key?'equipped':''}" data-slot="${i}" title="${labels[key]} · ${i+1}, ${keyName(state.settings.bindings.use)}"><small>${i+1}</small><span>${icons[i]}</span><b>${state[key]}</b><em>${labels[key]}</em></button>`).join('');
   if(html!==lastHud){document.querySelector('#hotbar').innerHTML=html;lastHud=html;}
-  document.querySelector('#objective').textContent=`${Math.min(5,state.quest+1)}/5 · ${quests[state.quest]}`;
+  document.querySelector('#objective').textContent=boundText(`${Math.min(quests.length-1,state.quest+1)}/${quests.length-1} · ${quests[state.quest]}`);
   const heading=((player.yaw*180/Math.PI)%360+360)%360;
-  compass.textContent=`${['С','СЗ','З','ЮЗ','Ю','ЮВ','В','СВ'][Math.round(heading/45)%8]} · Лагерь ${Math.round(Math.hypot(player.x-campX,player.z-campZ))} м · Пещера ${Math.round(Math.hypot(player.x-caveX,player.z-caveZ))} м · M карта`;
+  controls.textContent=boundText(help);
+  compass.textContent=`${['С','СЗ','З','ЮЗ','Ю','ЮВ','В','СВ'][Math.round(heading/45)%8]} · Лагерь ${Math.round(Math.hypot(player.x-campX,player.z-campZ))} м · Пещера ${Math.round(Math.hypot(player.x-caveX,player.z-caveZ))} м · ${keyName(state.settings.bindings.map)} карта`;
 }
 document.querySelector('#hotbar').addEventListener('click',e=>{const slot=e.target.closest('[data-slot]');if(slot&&!state.paused){selected=Number(slot.dataset.slot);useSelected();}});
 function checkQuest(){if(advanceQuest(state)){notify(`Задание выполнено! ${quests[state.quest]}`);audio.play('quest');saveGame();}}
@@ -311,26 +350,32 @@ function placeBuilding(){
 }
 
 window.addEventListener('keydown',e=>{
-  if(['Space','Tab','Escape'].includes(e.code))e.preventDefault();
+  if(bindingAction){
+    e.preventDefault();
+    if(rebind(state.settings.bindings,bindingAction,e.code)){bindingAction=null;saveGame();renderMenu();refresh();}
+    else notify('Выберите букву, стрелку или служебную клавишу. Цифры 1–8 зарезервированы для слотов');
+    return;
+  }
+  if(Object.values(state.settings.bindings).includes(e.code)||/^Digit[1-8]$/.test(e.code))e.preventDefault();
   if(e.repeat)return;
   if(state.paused){
     if(e.code==='Enter'&&menuKind==='start')start();
-    else if(menuKind!=='dead'&&menuKind!=='start'&&(e.code==='Escape'||(e.code==='KeyI'&&menuKind==='inventory')||(e.code==='KeyQ'&&['craft','fire'].includes(menuKind))||(e.code==='KeyM'&&menuKind==='map')||(e.code==='KeyB'&&menuKind==='build')))start();
+    else if(menuKind!=='dead'&&menuKind!=='start'&&(isKey('pause',e.code)||(isKey('inventory',e.code)&&menuKind==='inventory')||(isKey('craft',e.code)&&['craft','fire'].includes(menuKind))||(isKey('map',e.code)&&menuKind==='map')||(isKey('build',e.code)&&menuKind==='build')))start();
     return;
   }
   keys.add(e.code);
-  if(e.code==='Escape')openMenu('pause');
-  else if(e.code==='KeyI'||e.code==='Tab')openMenu('inventory');
-  else if(e.code==='KeyQ')openMenu('craft');
-  else if(e.code==='KeyM')openMenu('map');
-  else if(e.code==='KeyP')addMarker();
-  else if(e.code==='KeyB'){if(buildType){buildType=null;disposePreview();}else openMenu('build');}
-  else if(e.code==='KeyR'&&buildType)buildYaw+=Math.PI/2;
+  if(isKey('pause',e.code))openMenu('pause');
+  else if(isKey('inventory',e.code))openMenu('inventory');
+  else if(isKey('craft',e.code))openMenu('craft');
+  else if(isKey('map',e.code))openMenu('map');
+  else if(isKey('marker',e.code))addMarker();
+  else if(isKey('build',e.code)){if(buildType){buildType=null;disposePreview();}else openMenu('build');}
+  else if(isKey('rotate',e.code)&&buildType)buildYaw+=Math.PI/2;
   else if(/^Digit[1-8]$/.test(e.code)){selected=Number(e.code.slice(-1))-1;refresh();}
-  else if(e.code==='KeyX')useSelected();
-  else if(e.code==='KeyF'){notify(useItem(state,'torch'));refresh();}
-  else if(e.code==='KeyE')interact();
-  else if(e.code==='Space'){
+  else if(isKey('use',e.code))useSelected();
+  else if(isKey('torch',e.code)){notify(useItem(state,'torch'));refresh();}
+  else if(isKey('interact',e.code))interact();
+  else if(isKey('jump',e.code)){
     if(player.ground){
       if(state.stamina>=10){
         state.stamina-=10;player.vy=8.5;player.ground=false;player.jumps=1;
@@ -402,6 +447,7 @@ function damageEnemy(e,amount){
     e.alive=false;
     e.respawn=e.isBoss?300:100;
     if(e.isBoss){
+      if(e.bossType==='golem'){state.golemDefeated=true;checkQuest();saveGame();}
       state.meat+=4;state.ore+=8;state.bullets+=18;
       if(!state.pistol){state.pistol=1;notify(`🔥 БОСС [${e.name}] ПОВЕРЖЕН! Получен ПИСТОЛЕТ, патроны и руда!`);}
       else if(!state.heavyArmor){state.heavyArmor=1;notify(`🔥 БОСС [${e.name}] ПОВЕРЖЕН! Получена ТЯЖЁЛАЯ БРОНЯ (−75% урона)!`);}
@@ -520,11 +566,18 @@ function action(){
 
 function interact(){
   if(state.cave){
+    if(player.z<caveZ-12&&player.x>caveX-15){notify(explore(state,'artifact'));checkQuest();saveGame();return;}
     if(player.x>caveX-5.5){state.cave=false;player.x=caveX+9;player.z=caveZ+8;player.y=floorAt(player.x,player.z);player.vy=0;notify('Вы вернулись на остров');}
     else if(player.x<caveX-22){state.caveExplored=true;state.ore+=state.caveLoot?0:5;state.caveLoot=true;checkQuest();notify('Пещера исследована · найдены залежи руды');}
-    else notify('Исследуйте западный конец пещеры; выход — на востоке');return;
+    else notify('Исследуйте западный конец пещеры; выход — на востоке, боковой проход — на севере');return;
   }
-  const b=state.structures.filter(b=>['door','chest','bed','campfire'].includes(b.type)&&Math.hypot(player.x-b.x,player.z-b.z)<3.5).sort((a,b)=>Math.hypot(player.x-a.x,player.z-a.z)-Math.hypot(player.x-b.x,player.z-b.z))[0];
+  const place=nearbyLocation();
+  if(place){
+    if(place.id==='radio'&&state.rescued){state.escaped=true;checkQuest();saveGame();openMenu('victory');return;}
+    notify(explore(state,place.id));checkQuest();saveGame();refresh();return;
+  }
+  const b=state.structures.filter(b=>['door','chest','bed','campfire','garden'].includes(b.type)&&Math.hypot(player.x-b.x,player.z-b.z)<3.5).sort((a,b)=>Math.hypot(player.x-a.x,player.z-a.z)-Math.hypot(player.x-b.x,player.z-b.z))[0];
+  if(b?.type==='garden'){notify(garden(state,b));updateGardenModels();saveGame();refresh();return;}
   if(b?.type==='door'){
     if(b.open&&insideBox(player.x,player.z,{...b,halfX:1.3,halfZ:.7})){notify('Отойдите от дверного проёма');return;}
     b.open=!b.open;buildings.get(b).getObjectByName('door-leaf').rotation.y=b.open?-Math.PI/2:0;saveGame();return;
@@ -542,13 +595,9 @@ function interact(){
     state.spawn=spawn;saveGame();notify('Точка возрождения установлена у кровати. Ночью нажмите E для сна!');return;
   }
   if(b?.type==='campfire'||nearFire()){openMenu('fire');return;}
-  if(Math.hypot(player.x-24,player.z+12)<4||Math.hypot(player.x,player.z)>138){
-    if(!state.flask){notify('Сначала изготовьте флягу в Q');return;}
-    const available=4-state.dirtyWater-state.cleanWater;
-    if(available<=0){notify('Фляга полна');return;}
-    state.dirtyWater+=available;notify(`Набрано ${available} порций. Очистите воду у костра`);refresh();return;
-  }
-  if(Math.hypot(caveX-player.x,caveZ-player.z)<8){state.cave=true;player.x=caveX-16;player.z=caveZ;player.y=caveY-5;player.vy=0;notify('Пещера · двигайтесь на запад и нажмите E у залежей');return;}
+  if(atShore()){openMenu('shore');return;}
+  if(Math.hypot(player.x-24,player.z+12)<4){collectWater();return;}
+  if(Math.hypot(caveX-player.x,caveZ-player.z)<8){state.cave=true;player.x=caveX-16;player.z=caveZ;player.y=caveY-5;player.vy=0;notify('Пещера · двигайтесь на запад и нажмите E у залежей. Северный проход ведёт к артефакту');return;}
   const cache=enemies.find(e=>e.cacheOre>0&&!e.alive&&Math.hypot(player.x-e.spawnX,player.z-e.spawnZ)<4);
   if(cache){state.ore+=cache.cacheOre;cache.cacheOre=0;cache.cache.visible=false;notify('Тайник стража · +3 руды');return;}
   action();
@@ -612,7 +661,7 @@ function updateEnemies(dt){
   const anyBossAlive=enemies.some(e=>e.isBoss&&e.alive);
   if(!anyBossAlive&&night&&(state.day!==state.lastBossDay)){
     state.lastBossDay=state.day;
-    const chosenType=bossTypes[bossCycleIndex%bossTypes.length];
+  const chosenType=state.artifact&&!state.golemDefeated?'golem':bossTypes[bossCycleIndex%bossTypes.length];
     bossCycleIndex++;
     const chosenBoss=enemies.find(e=>e.bossType===chosenType);
     if(chosenBoss){
@@ -700,15 +749,17 @@ function updateCamera(){
   camera.position.copy(desired);
   for(let i=1;i<=24;i++){
     const t=i/24,x=target.x+(desired.x-target.x)*t,y=target.y+(desired.y-target.y)*t,z=target.z+(desired.z-target.z)*t;
-    if(y<floorAt(x,z)+.8){const safe=Math.max(.05,(i-1)/24);camera.position.copy(target).lerp(desired,safe);break;}
+    if(y<floorAt(x,z)+.8||(state.cave&&(!caveWalkable(x,z)||y>caveY-1))){const safe=Math.max(.05,(i-1)/24);camera.position.copy(target).lerp(desired,safe);break;}
   }
   camera.position.y=Math.max(camera.position.y,floorAt(camera.position.x,camera.position.z)+.8);
-  if(state.cave)camera.position.y=Math.min(camera.position.y,caveY+4.1);camera.lookAt(target);
+  if(state.cave)camera.position.y=Math.min(camera.position.y,caveY-1);camera.lookAt(target);
 }
 
 function update(dt){
   const ox=player.x,oz=player.z,oldHp=state.hp;elapsed+=dt;hitCooldown-=dt;saveTimer+=dt;uiTimer+=dt;stepTimer-=dt;
   state.time+=dt/45;if(state.time>=24){state.time-=24;state.day++;}
+  const adventureMessage=updateAdventure(state,dt,atShore());
+  if(adventureMessage){notify(adventureMessage);saveGame();}
 
   // REALISTIC SURVIVAL MECHANICS
   state.food=clamp(state.food-dt*.045,0,100);
@@ -762,10 +813,10 @@ function update(dt){
   if(!state.food||!state.water)state.hp=clamp(state.hp-dt*1.8,0,100);
 
   // Player Movement & Stamina
-  let mx=(keys.has('KeyD')?1:0)-(keys.has('KeyA')?1:0),mz=(keys.has('KeyS')?1:0)-(keys.has('KeyW')?1:0);
+  let mx=(held('right')?1:0)-(held('left')?1:0),mz=(held('back')?1:0)-(held('forward')?1:0);
   const len=Math.hypot(mx,mz)||1;mx/=len;mz/=len;
-  const isMoving=keys.has('KeyW')||keys.has('KeyS')||keys.has('KeyA')||keys.has('KeyD');
-  const isSprinting=keys.has('ShiftLeft')&&isMoving&&state.stamina>5&&state.temp>15;
+  const isMoving=held('forward')||held('back')||held('left')||held('right');
+  const isSprinting=held('sprint')&&isMoving&&state.stamina>5&&state.temp>15;
 
   if(isSprinting){
     state.stamina=clamp(state.stamina-dt*16,0,100);
@@ -782,7 +833,7 @@ function update(dt){
   if(!blockedAt(nx,player.z))player.x=nx;if(!blockedAt(player.x,nz))player.z=nz;
 
   // Push player outside rock collision bounds to prevent ever being trapped under rocks
-  for(const r of rocks){
+  if(!state.cave)for(const r of rocks){
     const dx=player.x-r.x,dz=player.z-r.z,dist=Math.hypot(dx,dz),minDist=r.radius+.65;
     if(dist<minDist&&dist>.01){
       player.x=r.x+(dx/dist)*minDist;
@@ -824,7 +875,7 @@ function update(dt){
   const movement=Math.hypot(player.x-ox,player.z-oz)/dt;
   equipment.update(state);
   animations.player.update(dt,{speed:movement,grounded:player.ground,alive:state.hp>0,equipped:state.equipped==='axe',hasTorch:!!state.torch,torchOn:state.torchOn});animations.update(dt,elapsed);
-  if(movement>.2&&player.ground&&stepTimer<=0){audio.play('step');stepTimer=keys.has('ShiftLeft')?.24:.4;}
+  if(movement>.2&&player.ground&&stepTimer<=0){audio.play('step');stepTimer=held('sprint')?.24:.4;}
   audio.update(Math.hypot(player.x,player.z),elapsed,state.cave);
   crystal.rotation.y=elapsed*.45;crystal.position.y=caveY+1+Math.sin(elapsed*2)*.16;caveLight.intensity=20+Math.sin(elapsed*2)*5;motes.rotation.y=elapsed*.008;
   for(const [record,model] of buildings)if(record.type==='campfire'){const flames=model.getObjectByName('campfire-flames');flames.scale.y=1+Math.sin(elapsed*12)*.12;}
@@ -839,15 +890,23 @@ function update(dt){
   }
 
   if(uiTimer>.1){
-    uiTimer=0;checkQuest();refresh();updatePreview();
+    uiTimer=0;checkQuest();refresh();updatePreview();updateGardenModels();
     hint.textContent=buildType?`${labels[buildType]} · R поворот · ЛКМ поставить · ${invalidPlacement||'Можно строить'}`:state.cave?'E исследовать / выйти · Компас: запад — залежи, восток — выход':nearFire()?'E костёр · приготовить еду / очистить воду':nearbyBuilding('bed')?'E кровать · установить спавн (ночью — спать)':nearbyBuilding()?'E взаимодействие с постройкой':Math.hypot(player.x-24,player.z+12)<4||Math.hypot(player.x,player.z)>138?'E набрать воду во флягу':`ЛКМ атака / ломать · ${labels[hotbar[selected]]}: X использовать · ${labels[state.equipped]||'Руки'}`;
     hint.classList.add('show');
+    if(!buildType){
+      const place=nearbyLocation(),plot=nearbyBuilding('garden');
+      if(state.cave)hint.textContent='E: исследовать / выйти · Запад: руда · Северный проход, затем восток: артефакт';
+      else if(place)hint.textContent=`E: ${place.name}${place.id==='radio'&&state.rescued?' · покинуть остров':''}`;
+      else if(plot)hint.textContent=`E: грядка · ${!plot.planted?'посадить семена':plot.growth>=120?'собрать урожай':!plot.moisture?'полить':`растёт ${Math.floor(plot.growth/120*100)}%`}`;
+      else if(atShore())hint.textContent=state.fishing>0?`Поклёвка через ${Math.ceil(state.fishing)} с · Оставайтесь у моря`:'E: рыбалка / набрать воду';
+    }
+    hint.textContent=boundText(hint.textContent);
   }
   if(saveTimer>20){saveTimer=0;if(state.hp>0)saveGame();}
   if(state.hp<=0){resetNight();buildType=null;disposePreview();openMenu('dead');saveGame();}
 }
 
-applySettings();openMenu(state.hp>0?'start':'dead');refresh();updateCamera();
+applySettings();openMenu(state.hp<=0?'dead':state.escaped?'victory':'start');refresh();updateCamera();updateGardenModels();
 let previous=performance.now(),accumulator=0;
 const fixed=1/60;
 function frame(now){

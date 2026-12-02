@@ -12,6 +12,14 @@ export function createBuilding(type) {
   }
   const group = new THREE.Group(); group.name = type;
   const box = (name, w, h, d, x, y, z, surface = 'wood', color = '#c6a67f') => mesh(group, name, bevelBox(w, h, d), surface, color, [x, y, z]);
+  if (type === 'garden') {
+    box('soil',3.6,.18,3.6,0,.09,0,'ground','#503e2b');
+    for (const x of [-1.9,1.9]) box('border',.15,.3,4,x,.15,0);
+    for (const z of [-1.9,1.9]) box('border',4,.3,.15,0,.15,z);
+    const crops=new THREE.Group(); crops.name='crops';
+    for (const x of [-1,0,1]) for (const z of [-1,0,1]) mesh(crops,'plant',new THREE.ConeGeometry(.27,.9,5),'leaves','#80b955',[x,.6,z]);
+    group.add(crops); crops.visible=false;
+  }
   if (type === 'floor' || type === 'roof') {
     for (let i = 0; i < 8; i++) box('plank', .49, .22, 4, (i - 3.5) * .5, type === 'roof' ? 3.2 : .11, 0);
     if (type === 'roof') for (const x of [-1.9, 1.9]) box('post', .14, 3.1, .14, x, 1.55, -1.9);
@@ -48,6 +56,7 @@ export function buildingBoxes(b) {
   if (b.type === 'chest') return [{ ...base, halfX: .8, halfZ: .5, height: 1.05 }];
   if (b.type === 'bed') return [{ ...base, halfX: .75, halfZ: 1.4, height: .8 }];
   if (b.type === 'campfire') return [{ ...base, halfX: .7, halfZ: .7, height: .7 }];
+  if (b.type === 'garden') return [{ ...base, halfX: 1.95, halfZ: 1.95, height: .3 }];
   return [];
 }
 
@@ -79,7 +88,8 @@ export function placementReason(b, state, player, terrain, obstacles) {
   const footprint = buildingBoxes(b)[0] || { ...b, halfX: 1.95, halfZ: 1.95 };
   if (insideBox(player.x, player.z, footprint, .7) && b.type !== 'roof') return 'Отойдите от места строительства';
   const heights = [-1, 1].flatMap(x => [-1, 1].map(z => terrain(b.x + x * 1.8, b.z + z * 1.8)));
-  if (b.type === 'floor' && Math.max(...heights) - Math.min(...heights) > 1.5) return 'Слишком крутой склон';
+  if (['floor','garden'].includes(b.type) && Math.max(...heights) - Math.min(...heights) > 1.5) return 'Слишком крутой склон';
+  if (b.type === 'garden' && state.structures.some(o=>o.type==='floor' && Math.hypot(o.x-b.x,o.z-b.z)<.1)) return 'Грядку нужно ставить на земле';
   if (b.type !== 'roof' && obstacles.some(o => overlaps(footprint, o))) return 'Препятствие на месте строительства';
   if (state.structures.some(o => {
     if (o.type === 'floor' || o.type === 'roof' || b.type === 'floor' || b.type === 'roof') return false;

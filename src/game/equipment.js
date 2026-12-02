@@ -3,11 +3,16 @@ import { mesh, bevelBox, beam } from '../models/geometry.js';
 
 export function equipModels(avatar) {
   const hand=avatar.getObjectByName('right-arm'), models={};
-  for(const kind of ['pickaxe','spear','bow','pistol']) {
+  for(const kind of ['pickaxe','spear','bow','pistol','rod']) {
     const group=new THREE.Group(); group.name=`equipped-${kind}`; group.position.set(0,-.65,.2); group.visible=false;
     if(kind==='pickaxe') {
       mesh(group,'handle',new THREE.CylinderGeometry(.045,.045,.9,7),'wood','#c9ac7e');
       const head=mesh(group,'pick-head',new THREE.ConeGeometry(.12,.8,5),'stone','#c2c8c4',[0,.32,0]); head.rotation.z=Math.PI/2;
+    }
+    if(kind==='rod') {
+      beam(group,'fishing-rod',[0,-.3,0],[0,2.2,.8],.025,'wood','#c9ac7e');
+      beam(group,'fishing-line',[0,2.2,.8],[0,-.3,2],.005,'cloth','#eee7cc');
+      mesh(group,'float',new THREE.SphereGeometry(.07,8,6),'wood','#ed6553',[0,-.3,2]);
     }
     if(kind==='spear') {
       mesh(group,'shaft',new THREE.CylinderGeometry(.035,.045,2.2,7),'wood','#c9ac7e');
@@ -31,7 +36,7 @@ export function equipModels(avatar) {
   const heavyPlate=mesh(torso,'heavy-armor-plate',bevelBox(.78,.82,.22),'stone','#363d42',[0,1.35,.32],{metalness:.85,roughness:.25});
   return {
     update(state) {
-      for(const [kind,model] of Object.entries(models))model.visible=state.equipped===kind;
+      for(const [kind,model] of Object.entries(models))model.visible=state.fishing>0?kind==='rod':state.equipped===kind;
       plate.visible=!!state.armor && !state.heavyArmor;
       heavyPlate.visible=!!state.heavyArmor;
     },

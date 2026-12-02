@@ -93,5 +93,7 @@ canvas{display:block}
 .storage-row span{flex:1;font-size:12px}
 .storage-row small{display:block;color:#b6c5bd;font-size:10px;margin-top:5px}
 .storage-row .btn{padding:8px 16px}
+.binding-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:16px 0}
+.binding-grid .btn{font-size:12px;padding:12px;text-align:left}
 @media(max-width:1100px){.stats{bottom:120px}.compass{top:65px}.objective{top:110px}.toast{top:180px}.boss-hud{top:105px}}
 @media(max-width:650px){.recipes,.inventory{grid-template-columns:repeat(2,minmax(0,1fr))}.card{padding:22px}.hotbar{gap:3px;bottom:34px}.slot{width:39px;height:44px}.slot em{top:48px;font-size:6px}.slot span{font-size:19px}.controls{display:none}.objective{display:block;top:102px;right:16px;max-width:200px;font-size:10px}.compass{max-width:95vw;overflow:hidden;font-size:8px}.hint{bottom:103px}.stats{bottom:150px;width:170px}.toast{top:175px}.actions .btn{flex:1}}

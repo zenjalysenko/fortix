@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export function terrain(x, z) {
-  if (x > -88 && x < -64 && Math.abs(z + 24) < 6) return 8;
+  if ((x > -88 && x < -64 && Math.abs(z + 24) < 6) || (x > -86 && x < -68 && z > -45 && z < -26)) return 8;
   const d = Math.hypot(x, z), edge = clamp(1 - d / 150, 0, 1);
   const hills = Math.sin(x * .035 + 1.2) * Math.cos(z * .031) * 5 + Math.sin(z * .078 + x * .044) * 2;
   return d < 150 ? Math.max(.3, edge * edge * (hills + 20) + 1.8) : -.8;
