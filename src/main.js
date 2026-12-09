@@ -621,7 +621,8 @@ document.addEventListener('mousemove', e => {
   if (!state.paused && (pointer || (e.buttons & 2))) {
     const aimSens = aiming ? 0.55 : 1.0;
     player.yaw -= e.movementX * .0023 * state.settings.sensitivity * aimSens;
-    player.pitch = clamp(player.pitch - e.movementY * .0018 * state.settings.sensitivity * aimSens, -.55, .95);
+    const minPitch = aiming ? -0.7 : -0.16;
+    player.pitch = clamp(player.pitch - e.movementY * .0018 * state.settings.sensitivity * aimSens, minPitch, .9);
   }
 });
 renderer.domElement.addEventListener('contextmenu', e => e.preventDefault());
@@ -1169,31 +1170,39 @@ function updateEnemies(dt) {
 }
 
 function updateCamera() {
-  const cp = Math.cos(player.pitch + recoilPitch), sp = Math.sin(player.pitch + recoilPitch);
+  const tpPitch = clamp(player.pitch + recoilPitch, -0.16, 0.9);
+  const cp = Math.cos(tpPitch), sp = Math.sin(tpPitch);
   const target = new THREE.Vector3(player.x, player.y + 2.1, player.z);
   const desired = new THREE.Vector3(
     target.x + Math.sin(player.yaw) * player.dist * cp + Math.cos(player.yaw) * .65,
     target.y + player.dist * sp + 1.2,
     target.z + Math.cos(player.yaw) * player.dist * cp - Math.sin(player.yaw) * .65
   );
-  // Prevent 3rd person camera clipping terrain/cave
+  // Prevent 3rd person camera clipping steep terrain/cave without snapping into first-person
   for (let i = 1; i <= 20; i++) {
     const t = i / 20, x = target.x + (desired.x - target.x) * t, y = target.y + (desired.y - target.y) * t, z = target.z + (desired.z - target.z) * t;
-    if (y < floorAt(x, z, y) + .8 || (state.cave && (!caveWalkable(x, z) || y > caveY - 1))) {
-      desired.copy(target).lerp(desired, Math.max(.05, (i - 1) / 20));
+    if (y < terrain(x, z) + .55 || (state.cave && (!caveWalkable(x, z) || y > caveY - 1))) {
+      desired.copy(target).lerp(desired, Math.max(.28, (i - 1) / 20));
       break;
     }
   }
-  desired.y = Math.max(desired.y, floorAt(desired.x, desired.z, desired.y) + .8);
+  desired.y = Math.max(desired.y, terrain(desired.x, desired.z) + .8);
   if (state.cave) desired.y = Math.min(desired.y, caveY - 1);
 
-  // First-person ADS camera position & forward target (aligned with 3rd-person look vector)
+  // First-person ADS camera position & forward target (aligned with unconstrained look vector)
+  const fpPitch = clamp(player.pitch + recoilPitch, -0.7, 0.9);
+  const fpCp = Math.cos(fpPitch), fpSp = Math.sin(fpPitch);
+  const rawDesired = new THREE.Vector3(
+    target.x + Math.sin(player.yaw) * player.dist * fpCp + Math.cos(player.yaw) * .65,
+    target.y + player.dist * fpSp + 1.2,
+    target.z + Math.cos(player.yaw) * player.dist * fpCp - Math.sin(player.yaw) * .65
+  );
   const fpPos = new THREE.Vector3(
     player.x - Math.sin(player.yaw) * .28,
     player.y + 2.02,
     player.z - Math.cos(player.yaw) * .28
   );
-  const lookDir = target.clone().sub(desired).normalize();
+  const lookDir = target.clone().sub(rawDesired).normalize();
   const fpTarget = fpPos.clone().addScaledVector(lookDir, 25);
 
   camera.position.lerpVectors(desired, fpPos, aimBlend);
@@ -1212,6 +1221,7 @@ function update(dt) {
   elapsed += dt; hitCooldown = Math.max(0, hitCooldown - dt); saveTimer += dt; uiTimer += dt; stepTimer -= dt;
   recoilPitch = Math.max(0, recoilPitch - dt * 0.14);
   aimBlend = THREE.MathUtils.damp(aimBlend, aiming && !buildType ? 1 : 0, 14, dt);
+  if (!aiming && player.pitch < -0.16) player.pitch = THREE.MathUtils.damp(player.pitch, -0.16, 12, dt);
 
   state.time += dt / 45; if (state.time >= 24) { state.time -= 24; state.day++; }
 
