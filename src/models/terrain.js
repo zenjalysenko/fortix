@@ -1,7 +1,13 @@
+import { islandAt } from '../game/expansion.js';
 import * as THREE from 'three';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export function terrain(x, z) {
+  const region = islandAt(x, z);
+  if (region) {
+    const r = Math.hypot(x - region.x, z - region.z) / region.radius;
+    return .5 + (1 - r) * (region.id === 'snow' ? 35 : region.id === 'volcano' ? 22 : 6) + Math.sin(x * .13) * Math.cos(z * .1) * (1 - r) * 2;
+  }
   if ((x > -88 && x < -64 && Math.abs(z + 24) < 6) || (x > -86 && x < -68 && z > -45 && z < -26)) return 8;
   const d = Math.hypot(x, z), edge = clamp(1 - d / 290, 0, 1);
   const hills = Math.sin(x * .026 + 1.2) * Math.cos(z * .023) * 7.5
@@ -10,14 +16,14 @@ export function terrain(x, z) {
   return d < 290 ? Math.max(.35, edge * edge * (hills + 24) + 1.8) : -.8;
 }
 
-export function createIsland() {
-  const n = 155, span = 620, vertices = [], colors = [], uv = [], indices = [];
+export function createIsland(region = null) {
+  const n = region ? 48 : 155, span = region ? region.radius * 2 : 620, vertices = [], colors = [], uv = [], indices = [];
   const palette = ['#537d4e', '#a18e69', '#75817b', '#e0e1d2'].map(color => new THREE.Color(color));
   for (let iz = 0; iz <= n; iz++) for (let ix = 0; ix <= n; ix++) {
-    const x = (ix / n - .5) * span, z = (iz / n - .5) * span, y = terrain(x, z);
+    const x = (ix / n - .5) * span + (region?.x || 0), z = (iz / n - .5) * span + (region?.z || 0), y = terrain(x, z);
     vertices.push(x, y, z); uv.push(x / 8, z / 8);
     const slope = Math.hypot(terrain(x + 1, z) - y, terrain(x, z + 1) - y);
-    const color = palette[y < 2.6 ? 1 : y > 22 ? 3 : slope > 1.7 ? 2 : 0].clone();
+    const color = region ? new THREE.Color(y < 1.5 ? '#a18e69' : region.color) : palette[y < 2.6 ? 1 : y > 22 ? 3 : slope > 1.7 ? 2 : 0].clone();
     color.multiplyScalar(.98 + Math.sin(ix * 17 + iz * 31) * .06); colors.push(color.r, color.g, color.b);
     if (ix < n && iz < n) { const a = iz * (n + 1) + ix, b = a + 1, c = a + n + 1, d = c + 1; indices.push(a, c, b, b, c, d); }
   }

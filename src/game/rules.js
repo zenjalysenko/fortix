@@ -1,7 +1,8 @@
+import { expansionLabels, expansionRecipes, expansionBuildings, expansionState, hydrateExpansion, validLand, crops, maxStructureHp } from './expansion.js';
 import { loadBindings } from './controls.js';
 import { caveWalkable } from './adventure.js';
 export const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
-export const labels = {
+export const labels = { ...expansionLabels,
   rod: 'Удочка', bait: 'Наживка', rawFish: 'Сырая рыба', cookedFish: 'Жареная рыба',
   garden: 'Грядка', seeds: 'Семена', vegetables: 'Овощи', artifact: 'Артефакт',
   circuit: 'Плата радио', antenna: 'Антенна', battery: 'Аккумулятор',
@@ -9,7 +10,7 @@ export const labels = {
   berries: 'Ягоды', meat: 'Сырое мясо', cookedMeat: 'Жареное мясо', cannedFood: 'Консервы',
   dirtyWater: 'Грязная вода', cleanWater: 'Чистая вода',
   bandage: 'Бинт', medkit: 'Аптечка',
-  axe: 'Топор', pickaxe: 'Кирка', spear: 'Копьё', crystalAxe: 'Кристальный топор',
+  axe: 'Топор', pickaxe: 'Кирка', ironAxe: 'Железный топор (улучшение)', ironPickaxe: 'Железная кирка (улучшение)', spear: 'Копьё', crystalAxe: 'Кристальный топор',
   bow: 'Лук', arrows: 'Стрелы',
   pistol: 'Пистолет', shotgun: 'Дробовик', rifle: 'Штурмовая винтовка', bullets: 'Патроны',
   armor: 'Броня', heavyArmor: 'Тяжёлая броня', exoArmor: 'Экзо-броня',
@@ -17,9 +18,9 @@ export const labels = {
   wall: 'Стена', floor: 'Пол', door: 'Дверь', roof: 'Крыша', chest: 'Сундук', bed: 'Кровать', campfire: 'Костёр',
 };
 export const weaponKeys = ['axe', 'pickaxe', 'spear', 'crystalAxe', 'bow', 'pistol', 'shotgun', 'rifle'];
-export const buildingTypes = ['floor', 'wall', 'door', 'roof', 'chest', 'bed', 'campfire', 'garden'];
+export const buildingTypes = [...expansionBuildings, 'floor', 'wall', 'door', 'roof', 'chest', 'bed', 'campfire', 'garden'];
 export const hotbar = ['berries', 'cookedMeat', 'cleanWater', 'bandage', 'axe', 'pickaxe', 'bow', 'pistol'];
-export const recipes = {
+export const recipes = { ...expansionRecipes,
   rod: { cost: { wood: 4, stone: 1 }, unique: true },
   bait: { cost: { berries: 1 }, amount: 3 },
   seeds: { cost: { berries: 1 }, amount: 2 },
@@ -48,10 +49,15 @@ export const recipes = {
   cookedMeat: { cost: { meat: 1, wood: 1 }, fire: true },
   cleanWater: { cost: { dirtyWater: 1, wood: 1 }, fire: true },
 };
+for (const key of ['pistol', 'shotgun', 'rifle', 'heavyArmor', 'ironAxe', 'ironPickaxe']) {
+  recipes[key].station = 'workbench'; delete recipes[key].fire;
+}
+recipes.bullets = { cost: { ingot: 1, sulfur: 1 }, amount: 12, station: 'workbench' };
+recipes.medkit.cost.herbs = 1;
 
 export function createState() {
   const inventory = Object.fromEntries(Object.keys(labels).map(key => [key, 0]));
-  return { ...inventory, berries: 2, bandage: 1, bullets: 12, hp: 100, food: 88, water: 92, temp: 100, stamina: 100,
+  return { ...expansionState(), ...inventory, berries: 2, bandage: 1, bullets: 12, hp: 100, food: 88, water: 92, temp: 100, stamina: 100,
     bleeding: 0, sick: 0, waveTimer: 180, waveCount: 0, day: 1, time: 8,
     paused: true, cave: false, torchOn: false, equipped: 'hands', quest: 0,
     gatheredWood: 0, gatheredStone: 0, nightDay: 0, caveExplored: false,
@@ -60,18 +66,20 @@ export function createState() {
     settings: { volume: .35, sensitivity: 1, quality: 'medium', language: 'ru', bindings: loadBindings() } };
 }
 
-export function craftReason(state, key, nearFire = false) {
+export function craftReason(state, key, nearFire = false, context = {}) {
   const r = recipes[key];
   if (!r) return 'Неизвестный рецепт';
   if (r.unique && state[key]) return 'Уже изготовлено';
   if (r.requires && !state[r.requires]) return `Сначала: ${labels[r.requires]}`;
+  if (r.station && !context[r.station]) return `Нужна станция: ${labels[r.station]}`;
+  if (state.craftQueue.some(q => q.key === key) && r.unique) return 'Уже стоит в очереди';
   if (r.fire && !nearFire) return 'Подойдите к костру';
   if (Object.entries(r.cost).some(([item, count]) => state[item] < count)) return 'Недостаточно материалов';
   return '';
 }
 
-export function craftItem(state, key, nearFire) {
-  if (craftReason(state, key, nearFire)) return false;
+export function craftItem(state, key, nearFire, context = {}) {
+  if (craftReason(state, key, nearFire, context)) return false;
   const r = recipes[key];
   for (const [item, count] of Object.entries(r.cost)) state[item] -= count;
   state[key] += r.amount || 1;
@@ -80,10 +88,10 @@ export function craftItem(state, key, nearFire) {
 
 export function useItem(state, key) {
   if (!state[key]) return 'Предмета нет — изготовьте или найдите его';
-  if (['berries', 'cookedMeat', 'cookedFish', 'vegetables', 'cannedFood'].includes(key)) {
+  if (['berries', 'cookedMeat', 'cookedFish', 'vegetables', 'carrot', 'corn', 'cannedFood'].includes(key)) {
     if (state.food >= 100) return 'Вы уже сыты';
     state[key]--;
-    state.food = clamp(state.food + ({ berries: 22, cookedMeat: 48, cookedFish: 40, vegetables: 28, cannedFood: 60 }[key]), 0, 100);
+    state.food = clamp(state.food + ({ berries: 22, cookedMeat: 48, cookedFish: 40, vegetables: 28, cannedFood: 60, carrot: 20, corn: 35 }[key]), 0, 100);
     if (key === 'berries') state.water = clamp(state.water + 7, 0, 100);
     if (key === 'cannedFood') state.water = clamp(state.water + 15, 0, 100);
     if (state.bleeding > 0) state.bleeding = Math.max(0, state.bleeding - 4);
@@ -145,8 +153,8 @@ export function advanceQuest(state) {
   if (state.quest === 2 && state.structures.some(floor => {
     if (floor.type !== 'floor' || !state.structures.some(b => b.type === 'roof' && Math.hypot(b.x-floor.x,b.z-floor.z)<.1)) return false;
     const edges = [[0,2,0],[0,-2,0],[2,0,Math.PI/2],[-2,0,Math.PI/2]];
-    const frames = edges.map(([x,z,yaw]) => state.structures.find(b => ['wall','door'].includes(b.type) && Math.hypot(b.x-floor.x-x,b.z-floor.z-z)<.1 && Math.abs(Math.sin(b.yaw-yaw))<.1));
-    return frames.every(Boolean) && frames.some(b => b.type === 'door');
+    const frames = edges.map(([x,z,yaw]) => state.structures.find(b => ['wall','door','stoneWall','metalWall','reinforcedDoor'].includes(b.type) && Math.hypot(b.x-floor.x-x,b.z-floor.z-z)<.1 && Math.abs(Math.sin(b.yaw-yaw))<.1));
+    return frames.every(Boolean) && frames.some(b => ['door','reinforcedDoor'].includes(b.type));
   })) state.quest++;
   if (state.quest === 3 && state.hp > 0) {
     if (state.time >= 20 && !state.nightDay) state.nightDay = state.day;
@@ -186,7 +194,7 @@ export function enemyIntent(enemy, player, time, elapsed) {
 
   // Wildlife AI
   if (enemy.isAnimal) {
-    if (enemy.type === 'deer') {
+    if (enemy.type === 'deer' || enemy.type === 'bird') {
       if (d < 22 || enemy.hp < enemy.maxHp) return { x: enemy.x - dx, z: enemy.z - dz, speed: 6.5, attack: false };
     } else if (enemy.type === 'boar') {
       if (d < 14 || enemy.hp < enemy.maxHp) return { x: player.x, z: player.z, speed: d < 1.8 ? 0 : 4.2, attack: d < 1.9 };
@@ -253,6 +261,7 @@ export function loadSave(raw) {
       if (Number.isFinite(source[key])) state[key] = clamp(Math.floor(source[key]), 0, 100000);
       if (recipes[key]?.unique) state[key] = source[key] === true || state[key] > 0 ? 1 : 0;
     }
+    hydrateExpansion(state, source, recipes, weaponKeys);
     for (const key of ['hp', 'food', 'water', 'temp', 'stamina', 'day', 'time', 'quest', 'gatheredWood', 'gatheredStone', 'nightDay', 'seed']) {
       if (Number.isFinite(source[key])) state[key] = clamp(source[key], 0, ['hp', 'food', 'water', 'temp', 'stamina'].includes(key) ? 100 : 4294967295);
     }
@@ -266,15 +275,18 @@ export function loadSave(raw) {
     if (Number.isFinite(source.wallKit)) state.wall = Math.max(state.wall, clamp(Math.floor(source.wallKit),0,100000));
     if (!state.flask) state.dirtyWater = state.cleanWater = 0;
     state.cleanWater = Math.min(4,state.cleanWater); state.dirtyWater = Math.min(4-state.cleanWater,state.dirtyWater);
-    const position = p => p && Number.isFinite(p.x) && Number.isFinite(p.z) && Math.hypot(p.x, p.z) <= 300;
-    state.spawn = position(source.spawn) && Math.hypot(source.spawn.x,source.spawn.z)<=286 ? { x: source.spawn.x, z: source.spawn.z } : null;
+    const position = p => p && Number.isFinite(p.x) && Number.isFinite(p.z) && validLand(p.x, p.z);
+    state.spawn = position(source.spawn) && validLand(source.spawn.x,source.spawn.z) ? { x: source.spawn.x, z: source.spawn.z } : null;
     state.markers = (Array.isArray(source.markers) ? source.markers : []).filter(position).slice(0, 20).map(p => ({ x: p.x, z: p.z }));
     state.structures = (Array.isArray(source.structures) ? source.structures : []).filter(b => position(b) && buildingTypes.includes(b.type) && Number.isFinite(b.y) && b.y >= -10 && b.y < 50 && Number.isFinite(b.yaw)).slice(0, 500).map(b => ({ type: b.type, x: b.x, y: b.y, z: b.z, yaw: b.yaw, open: b.open === true,
-      hp: Number.isFinite(b.hp) ? clamp(b.hp, 1, 100) : 30,
+      hp: Number.isFinite(b.hp) ? clamp(b.hp, 1, maxStructureHp(b.type)) : maxStructureHp(b.type),
+      water: Number.isFinite(b.water) ? clamp(b.water, 0, 12) : 0,
+      cooldown: Number.isFinite(b.cooldown) ? clamp(b.cooldown, 0, 30) : 0,
+      crop: Object.hasOwn(crops, b.crop) ? b.crop : 'vegetables', fertilized: b.fertilized === true,
       planted: b.type === 'garden' && b.planted === true,
-      growth: Number.isFinite(b.growth) ? clamp(b.growth, 0, 120) : 0,
-      moisture: Number.isFinite(b.moisture) ? clamp(b.moisture, 0, 120) : 0,
-      items: b.type==='chest' ? Object.fromEntries(['wood', 'stone', 'ore', 'scrap', 'leather', 'berries', 'meat', 'cookedMeat', 'cannedFood', 'rawFish', 'cookedFish', 'seeds', 'vegetables', 'bait', 'dirtyWater', 'cleanWater', 'arrows', 'bullets', 'bandage', 'medkit'].map(k => [k, Number.isFinite(b.items?.[k]) ? clamp(Math.floor(b.items[k]), 0, 100000) : 0])) : {} }));
+      growth: Number.isFinite(b.growth) ? clamp(b.growth, 0, crops[b.crop]?.duration || 120) : 0,
+      moisture: Number.isFinite(b.moisture) ? clamp(b.moisture, 0, crops[b.crop]?.duration || 120) : 0,
+      items: b.type==='chest' ? Object.fromEntries(['ingot', 'crystal', 'sulfur', 'herbs', 'fertilizer', 'carrotSeeds', 'cornSeeds', 'carrot', 'corn', 'wood', 'stone', 'ore', 'scrap', 'leather', 'berries', 'meat', 'cookedMeat', 'cannedFood', 'rawFish', 'cookedFish', 'seeds', 'vegetables', 'bait', 'dirtyWater', 'cleanWater', 'arrows', 'bullets', 'bandage', 'medkit'].map(k => [k, Number.isFinite(b.items?.[k]) ? clamp(Math.floor(b.items[k]), 0, 100000) : 0])) : {} }));
     state.harvested = [...new Set((Array.isArray(source.harvested) ? source.harvested : []).filter(id => typeof id === 'string' && /^(tree|rock)-\d{1,3}$/.test(id)))].slice(0,850);
     state.enemyState = (Array.isArray(source.enemyState) ? source.enemyState : []).slice(0,50).map(e => position(e) && Number.isFinite(e.hp) && Number.isFinite(e.respawn) ? {
       x:e.x,z:e.z,hp:clamp(e.hp,0,200),alive:e.alive===true&&e.hp>0,respawn:clamp(e.respawn,0,300),attack:Number.isFinite(e.attack)?clamp(e.attack,0,1.2):1,cacheOre:clamp(Number(e.cacheOre)||0,0,3),
@@ -283,7 +295,7 @@ export function loadSave(raw) {
     state.settings.sensitivity = Number.isFinite(source.settings?.sensitivity) ? clamp(source.settings.sensitivity, .3, 2.5) : 1;
     state.settings.quality = ['low', 'medium', 'high'].includes(source.settings?.quality) ? source.settings.quality : 'medium';
     state.settings.bindings = loadBindings(source.settings?.bindings);
-    const player = position(data.player) && Math.hypot(data.player.x,data.player.z)<=286 ? { x: data.player.x, z: data.player.z } : { x: 0, z: 0 };
+    const player = position(data.player) && validLand(data.player.x,data.player.z) ? { x: data.player.x, z: data.player.z } : { x: 0, z: 0 };
     if (state.cave && !caveWalkable(player.x,player.z)) state.cave=false;
     return { state, player };
   } catch { return null; }

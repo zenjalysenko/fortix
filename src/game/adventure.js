@@ -1,3 +1,4 @@
+import { crops, plantCrop, harvestCrop } from './expansion.js';
 // All timers use active simulation time, including after loading a save.
 export const locations = [
   { id: 'ruins', name: 'Руины', x: -30, z: 37 },
@@ -28,21 +29,14 @@ export function fish(state, atShore) {
 }
 
 export function garden(state, plot) {
-  if (!plot.planted) {
-    if (!state.seeds) return 'Нужны семена: изготовьте их из ягод';
-    state.seeds--; plot.planted = true; plot.growth = 0; plot.moisture = 0;
-    return 'Семена посажены. Для полива нужна вода во фляге';
-  }
-  if (plot.growth >= 120) {
-    state.vegetables += 3; state.seeds += 2;
-    plot.planted = false; plot.growth = 0; plot.moisture = 0;
-    return 'Урожай: +3 овоща и +2 семени';
-  }
+  if (!plot.planted) return plantCrop(state, plot, plot.crop || 'vegetables');
+  const duration = crops[plot.crop]?.duration || 120;
+  if (plot.growth >= duration) return harvestCrop(state, plot);
   const water = state.dirtyWater > 0 ? 'dirtyWater' : 'cleanWater';
   if (!state.flask || !state[water]) return 'Наберите воду во флягу для полива';
-  if (plot.moisture >= 120 - plot.growth) return 'Грядка уже достаточно полита';
-  state[water]--; plot.moisture = 120 - plot.growth;
-  return 'Грядка полита. Урожай созревает за 2 минуты активной игры';
+  if (plot.moisture >= duration - plot.growth) return 'Грядка уже достаточно полита';
+  state[water]--; plot.moisture = duration - plot.growth;
+  return 'Грядка полита';
 }
 
 export function updateAdventure(state, dt, atShore, raining = false) {
@@ -55,8 +49,9 @@ export function updateAdventure(state, dt, atShore, raining = false) {
     }
   }
   for (const plot of state.structures.filter(b => b.type === 'garden' && b.planted)) {
-    if (raining) plot.moisture = Math.min(120 - plot.growth, plot.moisture + dt * 2.5);
-    const growth = Math.min(dt, plot.moisture, 120 - plot.growth);
+    const duration = crops[plot.crop]?.duration || 120;
+    if (raining) plot.moisture = Math.min(duration - plot.growth, plot.moisture + dt * 2.5);
+    const growth = Math.min(dt * (plot.fertilized ? 1.5 : 1), plot.moisture, duration - plot.growth);
     plot.growth += growth; plot.moisture -= growth;
   }
   if (state.signalSent && !state.rescued) {

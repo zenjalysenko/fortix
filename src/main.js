@@ -1,9 +1,13 @@
+import { islands, islandAt, validLand, level, gainSkill, resources, crops, difficultyNames, difficultyRules, enqueueCraft, cancelCraft, tickCraft, missingMaterials, wearTool, transferResources, tickExpansion, triggerTrap, eventNames, flaskSpace } from './game/expansion.js';
+import { createExpansionUI } from './game/expansion-ui.js';
+import { createExpansionWorld, createWildlife } from './game/expansion-world.js';
+import { activeSlot, readSlot, writeSlot, clearSlot } from './game/save-slots.js';
 import * as THREE from 'three';
 import '../css/style.css';
 import { createAnimations } from './animations/index.js';
 import { terrain, createIsland, createOcean, createPineGeometries, createRockGeometry, createShelter, createCave, createRuins, createCrystal, createCharacter } from './models/index.js';
 
-import { createState, loadSave, seededRandom, labels, weaponKeys, recipes, hotbar, buildingTypes, craftReason, craftItem, useItem, quests, advanceQuest, insideBox, enemyIntent } from './game/rules.js';
+import { createState, loadSave, seededRandom, labels, weaponKeys, recipes, hotbar, buildingTypes, craftReason, useItem, quests, advanceQuest, insideBox, enemyIntent } from './game/rules.js';
 import { createBuilding, buildingBoxes, placement, placementReason, structureMaxHp, dismantleRefund } from './game/buildings.js';
 import { createAudio } from './game/audio.js';
 import { equipModels, createFirstPersonWeapon } from './game/equipment.js';
@@ -12,7 +16,8 @@ import { createAdventureLandmark, createCavePassages, createLootChest } from './
 import { defaultBindings, controlLabels, keyName, rebind } from './game/controls.js';
 
 let saved = null;
-try { saved = loadSave(localStorage.getItem('fortinex-save')); } catch { /* Storage may be disabled. */ }
+let suppressExitSave = false;
+try { saved = loadSave(readSlot(localStorage, activeSlot(localStorage))); } catch { /* Storage may be disabled. */ }
 const state = saved?.state || createState();
 if (!saved) state.seed = Math.floor(Math.random() * 4294967295);
 const worldRandom = seededRandom(state.seed);
@@ -149,7 +154,7 @@ function nearbyGrid(grid, x, z) {
 
 function addSolid(x, z, halfX, halfZ, yaw = 0, topY = 999) { solidBoxes.push({ x, z, halfX, halfZ, yaw, topY }); }
 function worldBlocked(x, z, y, ignore = null) {
-  if (Math.hypot(x, z) > 286) return true;
+  if (!validLand(x, z)) return true;
   for (const o of nearbyGrid(treeGrid, x, z)) if (o.alive && Math.hypot(x - o.x, z - o.z) < .5 + o.radius) return true;
   for (const o of nearbyGrid(rockGrid, x, z)) {
     // Allow jumping cleanly OVER rocks when player is above rock top!
@@ -285,8 +290,9 @@ const enemyConfigs = [
   { type: 'boss', bossType: 'brood', x: -145, z: -175, hp: 140, maxHp: 140, attackDmg: 18, scale: 2.2, tint: '#2a4a24', name: 'Королева Пещер', isBoss: true },
 ];
 
+enemyConfigs.push(...[[-25, 45], [70, 45], [-145, 90]].map(([x,z]) => ({ type: 'bird', isAnimal: true, x, z, hp: 4, maxHp: 4, attackDmg: 0, scale: 1, tint: '#ffffff', name: 'Дикая птица' })));
 const enemies = enemyConfigs.map((cfg, i) => {
-  const group = createCharacter({ enemy: true });
+  const group = cfg.isAnimal ? createWildlife(cfg.type) : createCharacter({ enemy: true });
   const e = { ...cfg, spawnX: cfg.x, spawnZ: cfg.z, alive: !cfg.isBoss, respawn: 0, phase: i * 1.8, group };
   group.scale.setScalar(cfg.scale);
   if (e.isAnimal) { group.scale.y *= 0.8; group.scale.z *= 1.3; }
@@ -318,7 +324,7 @@ const animations = createAnimations({ scene, avatar, enemies, trunk, crowns, sto
 const buildings = new Map();
 function addBuilding(record) {
   const object = createBuilding(record.type); object.position.set(record.x, record.y, record.z); object.rotation.y = record.yaw;
-  if (record.type === 'door') object.getObjectByName('door-leaf').rotation.y = record.open ? -Math.PI / 2 : 0;
+  if (['door', 'reinforcedDoor'].includes(record.type)) object.getObjectByName('door-leaf').rotation.y = record.open ? -Math.PI / 2 : 0;
   animations.applyTextures(object); scene.add(object); buildings.set(record, object); return object;
 }
 const equipment = equipModels(avatar);
@@ -348,6 +354,7 @@ const keys = new Set();
 let pointer = false, mouseDown = false, aiming = false, aimBlend = 0, recoilPitch = 0;
 let elapsed = 0, selected = 0, hitCooldown = 0, toastTimer = 0, saveTimer = 0, uiTimer = 0, stepTimer = 0;
 let menuKind = 'start', activeChest = null, buildType = null, buildYaw = 0, preview = null, candidate = null, invalidPlacement = '', lastHud = '', bindingAction = null;
+let inventoryQuery = '', inventoryCategory = 'all', craftCount = 1;
 let weather = 'clear', weatherTimer = 110;
 const projectiles = [];
 
@@ -361,29 +368,48 @@ function boundText(text) {
 }
 function held(action) { return keys.has(state.settings.bindings[action]); }
 function isKey(action, code) { return state.settings.bindings[action] === code; }
-function atShore() { return !state.cave && Math.hypot(player.x, player.z) > 272; }
+function atShore() { return !state.cave && (islandAt(player.x, player.z) ? Math.hypot(player.x - islandAt(player.x, player.z).x, player.z - islandAt(player.x, player.z).z) > 55 : Math.hypot(player.x, player.z) > 272); }
 function nearbyLocation() { return !state.cave && locations.find(p => Math.hypot(player.x - p.x, player.z - p.z) < 6); }
 function collectWater() {
   if (!state.flask) { notify('Сначала изготовьте флягу в меню крафта'); return; }
-  const available = 4 - state.dirtyWater - state.cleanWater;
+  const available = flaskSpace(state);
   if (available <= 0) { notify('Фляга полна'); return; }
   state.dirtyWater += available; notify(`Набрано ${available} порций воды. Очистите её у костра`); saveGame(); refresh();
 }
 function updateGardenModels() {
   for (const [record, model] of buildings) if (record.type === 'garden') {
-    const crops = model.getObjectByName('crops'); crops.visible = !!record.planted;
-    crops.scale.y = .2 + (record.growth || 0) / 120 * .8;
+    const plants = model.getObjectByName('crops'); plants.visible = !!record.planted;
+    plants.scale.y = .2 + (record.growth || 0) / (crops[record.crop]?.duration || 120) * .8;
+    plants.traverse(o => { if (o.isMesh) o.material.color.set(record.crop === 'corn' ? '#d3bd55' : record.crop === 'carrot' ? '#71aa4b' : '#80b955'); });
   }
   passages.getObjectByName('story-artifact').visible = !state.artifact;
 }
 function button(action, text, extra = '') { return `<button class="btn" data-action="${action}" ${extra}>${text}</button>`; }
-function nearFire() { return !state.cave && (Math.hypot(player.x - campX, player.z - campZ) < 7 || state.structures.some(b => b.type === 'campfire' && Math.hypot(player.x - b.x, player.z - b.z) < 4.5)); }
+function nearFire() { return !state.cave && (islands.some(i => Math.hypot(player.x - (i.x - 53), player.z - (i.z + 8)) < 5) || Math.hypot(player.x - campX, player.z - campZ) < 7 || state.structures.some(b => b.type === 'campfire' && Math.hypot(player.x - b.x, player.z - b.z) < 4.5)); }
 function nearbyBuilding(type) { return state.structures.filter(b => (!type || b.type === type) && Math.hypot(player.x - b.x, player.z - b.z) < 3.6).sort((a, b) => Math.hypot(player.x - a.x, player.z - a.z) - Math.hypot(player.x - b.x, player.z - b.z))[0]; }
 function insideShelter() { return state.structures.some(b => b.type === 'roof' && Math.abs(player.x - b.x) < 2.2 && Math.abs(player.z - b.z) < 2.2 && player.y < b.y + 3.0); }
 function armorText() { return state.exoArmor ? 'Экзо-броня (−85% урона)' : state.heavyArmor ? 'Тяжёлая (−75% урона)' : state.armor ? 'Обычная (−40% урона)' : 'нет'; }
-function inventory() {
-  return `<div class="inventory">${Object.keys(labels).filter(k => state[k] > 0).map(k => `<div class="item"><span>${labels[k]}</span><b>${state[k]}</b></div>`).join('')}</div><p>Фляга: ${state.flask ? `${state.dirtyWater + state.cleanWater}/4 порций` : 'не изготовлена'} · Стрелы: ${state.arrows} · Патроны: ${state.bullets} · Броня: ${armorText()}</p>`;
+function itemCategory(k) {
+  if (resources.includes(k)) return 'resources';
+  if (weaponKeys.includes(k) || ['armor', 'heavyArmor', 'exoArmor', 'torch', 'flask', 'rod'].includes(k)) return 'equipment';
+  if (buildingTypes.includes(k) || k === 'boat') return 'buildings';
+  return 'supplies';
 }
+function inventoryItems() {
+  return Object.keys(labels).filter(k => state[k] > 0 && (inventoryCategory === 'all' || itemCategory(k) === inventoryCategory) && labels[k].toLocaleLowerCase('ru').includes(inventoryQuery.toLocaleLowerCase('ru')))
+    .map(k => `<div class="item"><span>${labels[k]}${weaponKeys.includes(k) ? ` · прочность ${state.durability[k] ?? 100}%` : ''}</span><b>${state[k]}</b></div>`).join('') || '<p>Предметов не найдено</p>';
+}
+function inventory() {
+  return `<div class="inventory-tools"><input id="inventory-search" type="search" aria-label="Поиск в инвентаре" placeholder="Поиск предметов"><select id="inventory-category" aria-label="Категория"><option value="all">Все предметы</option><option value="resources">Ресурсы</option><option value="equipment">Снаряжение</option><option value="buildings">Строительство</option><option value="supplies">Припасы</option></select></div><div class="inventory" id="inventory-items">${inventoryItems()}</div><p>Фляга: ${state.flask ? `${state.dirtyWater + state.cleanWater}/4 порций` : 'не изготовлена'} · Броня: ${armorText()}</p>`;
+}
+function stationContext() { return { fire: nearFire(), workbench: expansionUI.nearStation('workbench'), furnace: expansionUI.nearStation('furnace') }; }
+const expansionUI = createExpansionUI({ state, player, labels, weaponKeys, button, notify, saveGame, openMenu, renderMenu, start, terrain, loadSave,
+  reload() { suppressExitSave = true; location.reload(); },
+  rebuildBuilding(record) { const old = buildings.get(record); if (old) scene.remove(old); buildings.delete(record); addBuilding(record); },
+  travel(x, z) { player.x = x; player.z = z; player.y = terrain(x,z); player.vy = 0; player.ground = true; player.jumps = 0; avatar.position.set(x,player.y,z); }
+});
+const expansionWorld = createExpansionWorld(scene, expansionUI.npcs);
+
 const help = 'WASD движение · Shift спринт · Пробел (×2 двойной прыжок) · ПКМ прицел (от 1-го лица) · ЛКМ огонь/удар/добыча · V разобрать постройку · G смена оружия · E действие · Q крафт · B стройка · I инвентарь · M карта · Esc пауза';
 
 function openMenu(kind) {
@@ -394,32 +420,47 @@ function renderMenu() {
   let html = '';
   if (menuKind === 'shore') html = `<h1>Морской берег</h1><p>Удочка: ${state.rod ? 'есть' : 'нужно изготовить'} · Наживка: ${state.bait} · Сырая рыба: ${state.rawFish}</p><p>Забросьте удочку и оставайтесь у берега 6 секунд. Рыбу готовьте у костра.</p>${button('fish', 'Забросить удочку', !state.rod || !state.bait || state.fishing ? 'disabled' : '')}${button('water', 'Набрать воду')}${button('resume', 'Вернуться')}`;
   if (menuKind === 'victory') html = `<div class="eyebrow">СИГНАЛ УСЛЫШАН</div><h1>Вы спасены!</h1><p>Вы исследовали огромный остров, победили боссов и восстановили радиостанцию. Экспедиция завершилась на ${state.day}-й день.</p>${button('resume', 'Продолжить выживание')}${button('new', 'Новый остров')}`;
-  if (menuKind === 'start') html = `<div class="eyebrow">FORTINEX · REALISTIC SURVIVAL</div><h1>Свой путь.<br>Своё убежище.</h1><p>Огромный открытый остров с военными базами, бункерами, деревнями и 5 боссами. Зажмите ПКМ для прицеливания от 1-го лица!</p><div class="actions">${button('resume', saved ? 'Продолжить' : 'Начать игру')}${button('new', 'Новый остров')}${button('settings', 'Настройки')}</div><div class="menu-note">${help}</div>`;
-  if (menuKind === 'pause') html = `<div class="eyebrow">ДЕНЬ ${state.day} · ОСТРОВ ВЫЖИВАНИЯ</div><h1>Привал</h1><div class="actions">${button('resume', 'Продолжить')}${button('save', 'Сохранить')}${button('settings', 'Настройки')}${button('map', 'Карта')}</div><div class="menu-note">${help}</div>`;
+  if (menuKind === 'start') html = `<div class="eyebrow">FORTINEX · REALISTIC SURVIVAL</div><h1>Свой путь.<br>Своё убежище.</h1><p>Огромный открытый остров с военными базами, бункерами, деревнями и 5 боссами. Зажмите ПКМ для прицеливания от 1-го лица!</p><div class="actions">${button('resume', saved ? 'Продолжить' : 'Начать игру')}${button('new', 'Новый остров')}${button('settings', 'Настройки')}${button('saves', 'Мои острова')}</div><div class="menu-note">${help}</div>`;
+  if (menuKind === 'pause') html = `<div class="eyebrow">ДЕНЬ ${state.day} · ОСТРОВ ВЫЖИВАНИЯ</div><h1>Привал</h1><div class="actions">${button('resume', 'Продолжить')}${button('save', 'Сохранить')}${button('settings', 'Настройки')}${button('map', 'Карта')}${button('skills', 'Навыки')}${button('saves', 'Мои острова')}</div><div class="menu-note">${help}</div>`;
   if (menuKind === 'inventory') {
     const ownedWeapons = weaponKeys.filter(k => state[k] > 0);
-    const ownedFoodMed = ['berries', 'cookedMeat', 'cookedFish', 'vegetables', 'cannedFood', 'cleanWater', 'dirtyWater', 'bandage', 'medkit'].filter(k => state[k] > 0);
+    const ownedFoodMed = ['berries', 'cookedMeat', 'cookedFish', 'vegetables', 'carrot', 'corn', 'cannedFood', 'cleanWater', 'dirtyWater', 'bandage', 'medkit'].filter(k => state[k] > 0);
     html = `<h1>Инвентарь</h1>${inventory()}`;
     if (ownedWeapons.length) html += `<h2>Оружие и инструменты (G — переключить)</h2><div class="actions">${ownedWeapons.map(k => button(`equip:${k}`, `${state.equipped === k ? '✓ ' : ''}${labels[k]}`)).join('')}${button('equip:hands', `${state.equipped === 'hands' ? '✓ ' : ''}Руки`)}</div>`;
     if (ownedFoodMed.length) html += `<h2>Еда и медицина</h2><div class="actions">${ownedFoodMed.map(k => button(`eat:${k}`, `${labels[k]} (${state[k]})`)).join('')}</div>`;
-    html += `<p>Нажмите на предмет, чтобы сразу использовать или экипировать. ${button('resume', 'Вернуться · I')}</p>`;
+    html += `<h2>Ремонт у верстака</h2><p>Стоимость: 2 дерева и 1 руда за предмет.</p>${ownedWeapons.map(k => button(`repair:${k}`, `${labels[k]} · ${state.durability[k] ?? 100}%`, (state.durability[k] ?? 100) >= 100 || !expansionUI.nearStation('workbench') ? 'disabled' : '')).join('')}${button('skills', 'Навыки')}<p>Нажмите на предмет, чтобы сразу использовать или экипировать. ${button('resume', 'Вернуться · I')}</p>`;
   }
   if (menuKind === 'craft' || menuKind === 'fire') {
-    const fire = nearFire(); const keys = Object.keys(recipes).filter(k => menuKind !== 'fire' || recipes[k].fire);
-    html = `<div class="eyebrow">${fire ? 'У КОСТРА' : 'ПОХОДНАЯ МАСТЕРСКАЯ'}</div><h1>${menuKind === 'fire' ? 'Костёр' : 'Крафт'}</h1><p>Костёр нужен для готовки, кипячения воды, выплавки патронов, оружия, аптечек и брони.</p><div class="recipes">${keys.map(k => { const reason = craftReason(state, k, fire); return button(`craft:${k}`, `${labels[k]}${recipes[k].amount ? ` ×${recipes[k].amount}` : ''}<small>${Object.entries(recipes[k].cost).map(([item, count]) => `${labels[item]} ${count}`).join(' · ')}</small>${reason ? `<small>${reason}</small>` : ''}`, reason ? 'disabled' : ''); }).join('')}</div>${inventory()}${button('resume', 'Вернуться · Q')}`;
+    const context = stationContext(), keys = Object.keys(recipes).filter(k => menuKind !== 'fire' || recipes[k].fire);
+    html = `<h1>Крафт и производство</h1><p>Верстак: ${context.workbench ? 'рядом' : 'нет рядом'} · Плавильня: ${context.furnace ? 'рядом' : 'нет рядом'} · Костёр: ${context.fire ? 'рядом' : 'нет рядом'}</p><p>Материалы списываются при добавлении. Очередь работает во время игры; для станционных рецептов оставайтесь рядом со станцией. Отмена возвращает материалы.</p><label class="setting">Количество <select id="craft-count">${[1,5,10].map(n => `<option value="${n}" ${craftCount === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label><div class="recipes">${keys.map(k => {
+      const r = recipes[k], count = r.unique ? 1 : craftCount, reason = craftReason(state, k, context.fire, context);
+      const missing = missingMaterials(state, r, count);
+      return button(`craft:${k}`, `${labels[k]} ×${(r.amount || 1) * count}<small>${Object.entries(r.cost).map(([item,n]) => `${labels[item]} ${n * count}`).join(' · ')}${r.station ? ` · ${labels[r.station]}` : ''}</small>${missing.length ? `<small>Не хватает: ${missing.map(([k,n]) => `${labels[k]} ${n}`).join(' · ')}</small>` : ''}${reason ? `<small>${reason}</small>` : ''}`, reason || missing.length || state.craftQueue.length + count > 20 ? 'disabled' : '');
+    }).join('')}</div><h2>Очередь ${state.craftQueue.length}/20</h2>${state.craftQueue.map((q, i) => `<div class="storage-row"><span>${labels[q.key]} · ${Math.ceil(q.remaining)} с${i === 0 ? ' · следующий' : ''}</span>${button(`cancel-craft:${i}`, 'Отменить')}</div>`).join('') || '<p>Очередь пуста</p>'}${inventory()}${button('resume', 'Продолжить производство · Q')}`;
   }
-  if (menuKind === 'build') html = `<h1>Строительство</h1><p>Сначала изготовьте набор в Q. Пол задаёт сетку 4 × 4 м; стены и двери встают на её край. Постройки прочные; разобрать и вернуть ресурсы можно клавишей V.</p><div class="recipes">${buildingTypes.map(k => button(`build:${k}`, `${labels[k]} <small>Наборов: ${state[k]}</small>`, state[k] ? '' : 'disabled')).join('')}</div><p>Зелёная схема — можно строить, красная — препятствие. R: поворот на 90°. B: завершить.</p>${button('craft', 'Изготовить наборы')}${button('resume', 'Вернуться')}`;
+  if (menuKind === 'build') html = `<h1>Строительство</h1><p>Сначала изготовьте набор в Q. Пол задаёт сетку 4 × 4 м; стены и двери встают на её край. Постройки прочные; разобрать и вернуть ресурсы можно клавишей V.</p><div class="recipes">${buildingTypes.map(k => button(`build:${k}`, `${labels[k]} <small>Наборов: ${state[k]}</small>`, state[k] ? '' : 'disabled')).join('')}</div><p>Зелёная схема — можно строить, красная — препятствие. R: поворот на 90°. B: завершить.</p>${button('upgrade-nearby', 'Улучшить ближайшую стену / дверь')}${button('craft', 'Изготовить наборы')}${button('resume', 'Вернуться')}`;
   if (menuKind === 'dead') html = `<div class="eyebrow">ПУТЬ ПРОДОЛЖАЕТСЯ</div><h1>Вас победили</h1><p>${state.spawn ? 'Возрождение у вашей кровати.' : 'Постройте кровать и активируйте её клавишей E, чтобы сохранить точку возрождения.'} Инвентарь и база сохраняются.</p>${button('respawn', 'Возродиться')}`;
-  if (menuKind === 'settings') html = `<h1>Настройки</h1><label class="setting">Громкость <input id="volume" type="range" min="0" max="1" step="0.05" value="${state.settings.volume}"></label><label class="setting">Чувствительность мыши <input id="sensitivity" type="range" min="0.3" max="2.5" step="0.1" value="${state.settings.sensitivity}"></label><label class="setting">Качество графики <select id="quality"><option value="low">Низкое</option><option value="medium">Среднее</option><option value="high">Високое</option></select></label><p>Низкое качество отключает тени и уменьшает разрешение.</p>${button('sound', 'Прослушать звук')}${button('resume', 'Вернуться')}<label class="setting">Язык <select aria-label="Язык интерфейса"><option value="ru">Русский</option></select></label><h2>Управление</h2><p>Нажмите кнопку и нужную клавишу. 1–8: слоты, ЛКМ: огонь/удар, ПКМ: прицеливание от 1-го лица.</p>${bindingAction ? `<p role="status">Нажмите клавишу для действия «${controlLabels[bindingAction]}»</p>` : ''}<div class="binding-grid">${Object.keys(defaultBindings).map(a => button(`bind:${a}`, `${controlLabels[a]}: ${keyName(state.settings.bindings[a])}`)).join('')}</div>${button('reset-bindings', 'Сбросить управление')}`;
+  if (menuKind === 'settings') html = `<h1>Настройки</h1><label class="setting">Сложность <select id="difficulty">${Object.entries(difficultyNames).map(([k, name]) => `<option value="${k}">${name}</option>`).join('')}</select></label><p>Спокойный: без урона, двойная добыча. Хардкор: урон ×1,65, голод и жажда ×1,6.</p><label class="setting">Громкость <input id="volume" type="range" min="0" max="1" step="0.05" value="${state.settings.volume}"></label><label class="setting">Чувствительность мыши <input id="sensitivity" type="range" min="0.3" max="2.5" step="0.1" value="${state.settings.sensitivity}"></label><label class="setting">Качество графики <select id="quality"><option value="low">Низкое</option><option value="medium">Среднее</option><option value="high">Високое</option></select></label><p>Низкое качество отключает тени и уменьшает разрешение.</p>${button('sound', 'Прослушать звук')}${button('resume', 'Вернуться')}<label class="setting">Язык <select aria-label="Язык интерфейса"><option value="ru">Русский</option></select></label><h2>Управление</h2><p>Нажмите кнопку и нужную клавишу. 1–8: слоты, ЛКМ: огонь/удар, ПКМ: прицеливание от 1-го лица.</p>${bindingAction ? `<p role="status">Нажмите клавишу для действия «${controlLabels[bindingAction]}»</p>` : ''}<div class="binding-grid">${Object.keys(defaultBindings).map(a => button(`bind:${a}`, `${controlLabels[a]}: ${keyName(state.settings.bindings[a])}`)).join('')}</div>${button('reset-bindings', 'Сбросить управление')}`;
   if (menuKind === 'map') html = `<h1>Карта острова</h1>${mapMarkup()}<p>На карте отмечены все локации: база, бункер, деревня, пристань, кратер, руины и пещера. Белая точка — вы.</p><div class="actions">${button('marker', 'Отметить моё место')}${button('clear-markers', 'Очистить метки')}${button('resume', 'Вернуться · M')}</div>`;
   if (menuKind === 'chest' && activeChest) {
-    html = `<h1>Сундук</h1><p>Каждое нажатие переносит одну единицу.</p><div class="storage">${['wood', 'stone', 'ore', 'scrap', 'leather', 'berries', 'meat', 'cookedMeat', 'cannedFood', 'rawFish', 'cookedFish', 'seeds', 'vegetables', 'bait', 'dirtyWater', 'cleanWater', 'arrows', 'bullets', 'bandage', 'medkit'].map(k => `<div class="storage-row"><span>${labels[k]}<small>При себе: ${state[k]} · В сундуке: ${activeChest.items[k] || 0}</small></span>${button(`store:${k}`, '→', state[k] ? '' : 'disabled')}${button(`take:${k}`, '←', activeChest.items[k] ? '' : 'disabled')}</div>`).join('')}</div>${button('resume', 'Вернуться')}`;
+    html = `<h1>Сундук</h1><p>Каждое нажатие переносит одну единицу.</p>${button('store-all', 'Сложить все ресурсы')}<div class="storage">${['ingot', 'crystal', 'sulfur', 'herbs', 'fertilizer', 'carrotSeeds', 'cornSeeds', 'carrot', 'corn', 'wood', 'stone', 'ore', 'scrap', 'leather', 'berries', 'meat', 'cookedMeat', 'cannedFood', 'rawFish', 'cookedFish', 'seeds', 'vegetables', 'bait', 'dirtyWater', 'cleanWater', 'arrows', 'bullets', 'bandage', 'medkit'].map(k => `<div class="storage-row"><span>${labels[k]}<small>При себе: ${state[k]} · В сундуке: ${activeChest.items[k] || 0}</small></span>${button(`store:${k}`, '→', state[k] ? '' : 'disabled')}${button(`take:${k}`, '←', activeChest.items[k] ? '' : 'disabled')}</div>`).join('')}</div>${button('resume', 'Вернуться')}`;
   }
+  html = expansionUI.menu(menuKind) ?? html;
   card.innerHTML = menuKind === 'settings' ? html : boundText(html);
   if (menuKind === 'settings') {
+    card.querySelector('#difficulty').value = state.difficulty;
+    card.querySelector('#difficulty').onchange = e => { state.difficulty = e.target.value; saveGame(); };
     card.querySelector('#quality').value = state.settings.quality;
     for (const key of ['volume', 'sensitivity', 'quality']) card.querySelector(`#${key}`).oninput = e => { state.settings[key] = key === 'quality' ? e.target.value : Number(e.target.value); applySettings(); saveGame(); };
   }
+  const search = card.querySelector('#inventory-search'), category = card.querySelector('#inventory-category');
+  if (search) {
+    search.value = inventoryQuery; category.value = inventoryCategory;
+    search.oninput = e => { inventoryQuery = e.target.value; card.querySelector('#inventory-items').innerHTML = inventoryItems(); };
+    category.onchange = e => { inventoryCategory = e.target.value; card.querySelector('#inventory-items').innerHTML = inventoryItems(); };
+  }
+  const count = card.querySelector('#craft-count'); if (count) count.onchange = e => { craftCount = Number(e.target.value); renderMenu(); };
+  const file = card.querySelector('#import-save'); if (file) file.onchange = e => expansionUI.importFile(e.target.files[0]);
 }
 
 function start() {
@@ -430,7 +471,7 @@ function start() {
 }
 function saveGame() {
   state.enemyState = enemies.map(({ x, z, hp, alive, respawn, attackDmg, cacheOre }) => ({ x, z, hp, alive, respawn, attackDmg, cacheOre: cacheOre || 0 }));
-  try { localStorage.setItem('fortinex-save', JSON.stringify({ version: 3, state: { ...state, paused: true }, player: { x: player.x, z: player.z } })); return true; }
+  try { writeSlot(localStorage, activeSlot(localStorage), JSON.stringify({ version: 4, state: { ...state, paused: true }, player: { x: player.x, z: player.z } })); return true; }
   catch { notify('Не удалось сохранить: проверьте доступ к хранилищу браузера'); return false; }
 }
 function applySettings() {
@@ -452,6 +493,9 @@ function respawn() {
 card.addEventListener('click', e => {
   const target = e.target.closest('[data-action]'); if (!target || target.disabled) return;
   const [action, key] = target.dataset.action.split(':');
+  if (expansionUI.click(action, key, garden)) { refresh(); return; }
+  if (action === 'store-all' && activeChest) { transferResources(state, activeChest); saveGame(); renderMenu(); refresh(); return; }
+  if (action === 'cancel-craft') { cancelCraft(state, Number(key), recipes); saveGame(); renderMenu(); return; }
   if (action === 'resume') start();
   else if (action === 'bind') { bindingAction = key; renderMenu(); }
   else if (action === 'reset-bindings') { state.settings.bindings = { ...defaultBindings }; bindingAction = null; saveGame(); renderMenu(); refresh(); }
@@ -463,10 +507,13 @@ card.addEventListener('click', e => {
     else { state.equipped = key; notify(`Экипировано: ${labels[key]}`); }
     equipment.update(state); audio.play('use'); saveGame(); renderMenu(); refresh();
   }
-  else if (action === 'new') { try { localStorage.removeItem('fortinex-save'); location.reload(); } catch { notify('Хранилище браузера недоступно'); } }
+  else if (action === 'new') { try { clearSlot(localStorage, activeSlot(localStorage)); suppressExitSave = true; location.reload(); } catch { notify('Хранилище браузера недоступно'); } }
   else if (action === 'save') { if (saveGame()) notify('Остров и инвентарь сохранены'); }
   else if (action === 'respawn') respawn();
-  else if (action === 'craft' && key) { if (craftItem(state, key, nearFire())) { notify(`Готово: ${labels[key]}`); audio.start(state.settings.volume); audio.play('build'); checkQuest(); saveGame(); renderMenu(); refresh(); } }
+  else if (action === 'craft' && key) {
+    const reason = enqueueCraft(state, key, recipes[key]?.unique ? 1 : craftCount, recipes, stationContext());
+    notify(reason || 'Добавлено в очередь. Вернитесь в игру для производства'); saveGame(); renderMenu(); refresh();
+  }
   else if (action === 'build' && key) { beginBuild(key); start(); }
   else if (action === 'sound') { audio.start(state.settings.volume); audio.play('quest'); }
   else if (action === 'marker') { addMarker(); renderMenu(); }
@@ -474,15 +521,15 @@ card.addEventListener('click', e => {
   else if (action === 'store' || action === 'take') {
     if (!activeChest) return;
     const from = action === 'store' ? state : activeChest.items, to = action === 'store' ? activeChest.items : state;
-    if (action === 'take' && ['cleanWater', 'dirtyWater'].includes(key) && (!state.flask || state.cleanWater + state.dirtyWater >= 4)) { notify('Нужна фляга со свободным местом'); return; }
+    if (action === 'take' && ['cleanWater', 'dirtyWater'].includes(key) && !flaskSpace(state)) { notify('Нужна фляга со свободным местом'); return; }
     if (from[key] > 0) { from[key]--; to[key] = (to[key] || 0) + 1; saveGame(); renderMenu(); refresh(); }
   }
   else if (['settings', 'map', 'craft'].includes(action)) openMenu(action);
 });
 
 function mapMarkup() {
-  const point = (x, z, color, label, size = 5) => `<circle cx="${x}" cy="${z}" r="${size}" fill="${color}"/><text x="${x + 7}" y="${z - 6}">${label}</text>`;
-  return `<svg class="island-map" viewBox="-310 -310 620 620" role="img" aria-label="Карта острова"><rect x="-310" y="-310" width="620" height="620" fill="#203f4c"/><circle r="290" fill="#506951" stroke="#a3b89a" stroke-width="4"/><path d="M-295 0H295 M0-295V295" stroke="#ffffff18"/><text x="-6" y="-294">С</text>${state.structures.map(b => `<rect x="${b.x - 3}" y="${b.z - 3}" width="6" height="6" fill="#c5a777"/>`).join('')}${point(18, 5, '#d1edb5', 'Лагерь')}${point(-60, -24, '#b2a2ff', 'Пещера')}${point(24, -12, '#77e2ef', 'Источник')}${locations.map(p => point(p.x, p.z, '#e9be87', p.name)).join('')}${state.markers.map((m, i) => point(m.x, m.z, '#ffd575', String(i + 1))).join('')}${state.spawn ? point(state.spawn.x, state.spawn.z, '#f4bb94', 'Кровать') : ''}${point(player.x, player.z, '#fff', 'Вы', 7)}</svg>`;
+  const point = (x, z, color, label, size = 5) => `<circle cx="${x}" cy="${z}" r="${size}" fill="${color}"/><text style="font-size:12px" x="${x + 7}" y="${z - 6}">${label}</text>`;
+  return `<svg class="island-map" viewBox="-530 -530 1060 1060" role="img" aria-label="Карта острова"><rect x="-530" y="-530" width="1060" height="1060" fill="#203f4c"/><circle r="290" fill="#506951" stroke="#a3b89a" stroke-width="4"/><path d="M-295 0H295 M0-295V295" stroke="#ffffff18"/><text x="-6" y="-294">С</text>${islands.map(i => `<circle cx="${i.x}" cy="${i.z}" r="${i.radius}" fill="${i.color}"/>${point(i.x, i.z, '#fff0ba', i.name)}`).join('')}${state.event ? point(state.event.x, state.event.z, '#ffc06b', eventNames[state.event.type], 8) : ''}${state.structures.map(b => `<rect x="${b.x - 3}" y="${b.z - 3}" width="6" height="6" fill="#c5a777"/>`).join('')}${point(18, 5, '#d1edb5', 'Лагерь')}${point(-60, -24, '#b2a2ff', 'Пещера')}${point(24, -12, '#77e2ef', 'Источник')}${locations.map(p => point(p.x, p.z, '#e9be87', p.name)).join('')}${state.markers.map((m, i) => point(m.x, m.z, '#ffd575', String(i + 1))).join('')}${state.spawn ? point(state.spawn.x, state.spawn.z, '#f4bb94', 'Кровать') : ''}${point(player.x, player.z, '#fff', 'Вы', 7)}</svg>`;
 }
 function addMarker() { if (state.markers.length >= 20) { notify('Лимит: 20 меток. Удалите старые на карте'); return; } state.markers.push({ x: Math.round(player.x), z: Math.round(player.z) }); saveGame(); notify('Место отмечено на карте · M'); }
 
@@ -501,6 +548,10 @@ function refresh() {
   document.querySelector('#objective').textContent = boundText(`${Math.min(quests.length - 1, state.quest + 1)}/${quests.length - 1} · ${quests[state.quest]}`);
 
   const badges = [];
+  const region = islandAt(player.x, player.z);
+  if (region) badges.push(`<span class="status-badge">${region.name}</span>`);
+  if (state.equipped !== 'hands' && (state.durability[state.equipped] ?? 100) <= 20) badges.push(`<span class="status-badge">Прочность: ${state.durability[state.equipped]}% · ремонт у верстака</span>`);
+  if (state.craftQueue.length) badges.push(`<span class="status-badge">Крафт: ${labels[state.craftQueue[0].key]} · ${Math.ceil(state.craftQueue[0].remaining)} с · в очереди ${state.craftQueue.length}</span>`);
   if (state.bleeding > 0) badges.push('<span class="status-badge">🩸 КРОВОТЕЧЕНИЕ</span>');
   if (state.sick > 0) badges.push('<span class="status-badge sick">🤢 ОТРАВЛЕНИЕ</span>');
   if (state.temp < 25) badges.push('<span class="status-badge cold">🥶 ХОЛОД</span>');
@@ -547,7 +598,7 @@ function updatePreview() {
 function placeBuilding() {
   updatePreview(); if (invalidPlacement) { notify(invalidPlacement); return; }
   const record = { ...candidate, items: {}, hp: structureMaxHp(candidate.type) };
-  state.structures.push(record); state[buildType]--; addBuilding(record); audio.play('build'); checkQuest(); saveGame();
+  state.structures.push(record); state[buildType]--; gainSkill(state, 'building', 3); addBuilding(record); audio.play('build'); checkQuest(); saveGame();
   if (!state[buildType]) { buildType = null; disposePreview(); } refresh();
 }
 function dismantleTarget() {
@@ -568,6 +619,7 @@ function dismantleTarget() {
 }
 
 window.addEventListener('keydown', e => {
+  if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement) return;
   if (bindingAction) {
     e.preventDefault();
     if (rebind(state.settings.bindings, bindingAction, e.code)) { bindingAction = null; saveGame(); renderMenu(); refresh(); }
@@ -640,7 +692,7 @@ window.addEventListener('mouseup', e => {
 });
 window.addEventListener('wheel', e => { if (!state.paused && !aiming) player.dist = clamp(player.dist + e.deltaY * .009, 3, 14); });
 window.addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
-window.addEventListener('pagehide', () => { if (state.hp > 0) saveGame(); });
+window.addEventListener('pagehide', () => { if (state.hp > 0 && !suppressExitSave) saveGame(); });
 
 // Raycast target helper (checks enemies, animals, terrain, buildings, trees, rocks)
 const aimRaycaster = new THREE.Raycaster();
@@ -724,19 +776,21 @@ function gather(t) {
   animations.environment.hit(t, rock ? 'stone' : 'tree', t.hp <= 0);
   if (t.hp <= 0) {
     state.harvested.push(t.id);
+    const bonus = Math.floor(level(state, 'mining') / 2) + (state.difficulty === 'peaceful' ? (rock ? 2 : 3) : 0);
     if (rock) {
-      state.stone += 2; state.gatheredStone += 2;
+      state.stone += 2 + bonus; state.gatheredStone += 2 + bonus;
       const ore = tool === 'pickaxe' || tool === 'crystalAxe' ? 2 : 1;
       state.ore += ore;
       rocks.splice(rocks.indexOf(t), 1);
       rebuildSpatialGrid();
-      notify(`+2 камня · +${ore} руды`);
+      notify(`+${2 + bonus} камня · +${ore} руды`);
     } else {
-      state.wood += 3; state.gatheredWood += 3; state.berries++;
+      state.wood += 3 + bonus; state.gatheredWood += 3 + bonus; state.berries++;
       t.alive = false;
       rebuildSpatialGrid();
-      notify('+3 дерева · +1 ягода');
+      notify(`+${3 + bonus} дерева · +1 ягода`);
     }
+    gainSkill(state, 'mining', 2);
     checkQuest(); refresh();
   } else {
     notify(`${rock ? 'Камень' : 'Дерево'}: прочность ${t.hp}/${rock ? 4 : 5}`);
@@ -744,7 +798,7 @@ function gather(t) {
 }
 
 function damageEnemy(e, amount) {
-  e.hp -= amount; animations.enemies.get(e).hit(); audio.play('hit');
+  e.hp -= amount * (e.isAnimal ? 1 + level(state, 'hunting') * .12 : 1); animations.enemies.get(e).hit(); audio.play('hit');
   if (e.hp <= 0) {
     e.alive = false;
     e.respawn = e.isBoss ? 240 : e.isAnimal ? 95 : 100;
@@ -761,10 +815,12 @@ function damageEnemy(e, amount) {
       notify(`🔥 БОСС [${e.name}] ПОВЕРЖЕН! ${rareMsg ? `Получено: ${rareMsg} + ` : ''}+20 патронов, +1 аптечка, +8 руды!`);
       animations.environment.loot('bullets', e); animations.environment.loot('ore', e); animations.environment.loot('medkit', e);
     } else if (e.isAnimal) {
-      const m = e.type === 'deer' ? 3 : 2;
-      state.meat += m; state.leather += 1;
-      animations.environment.loot('meat', e); animations.environment.loot('leather', e);
-      notify(`${e.name} добыт · +${m} мяса · +1 шкура`);
+      gainSkill(state, 'hunting', 4);
+      const m = e.type === 'bird' ? 1 : e.type === 'deer' ? 3 : 2;
+      state.meat += m;
+      animations.environment.loot('meat', e);
+      if (e.type !== 'bird') { state.leather++; animations.environment.loot('leather', e); }
+      notify(`${e.name} добыт · +${m} мяса${e.type === 'bird' ? '' : ' · +1 шкура'}`);
     } else if (e.type === 'scout') {
       const b = Math.floor(rand(2, 5)); state.bullets += b; state.berries += 2;
       animations.environment.loot('bullets', e); animations.environment.loot('berries', e);
@@ -862,7 +918,11 @@ function fireGun(tool) {
 function action() {
   if (hitCooldown > 0 || state.paused || state.hp <= 0) return;
   const tool = state.equipped;
+  if (tool !== 'hands' && (state.durability[tool] ?? 100) <= 0) { hitCooldown = 1; notify('Снаряжение сломано. Ремонт у верстака'); return; }
   hitCooldown = tool === 'rifle' ? .14 : tool === 'pistol' ? .28 : tool === 'shotgun' ? .75 : tool === 'bow' ? .82 : (tool === 'axe' || tool === 'pickaxe' || tool === 'crystalAxe') ? .40 : tool === 'spear' ? .52 : .55;
+  if (['pistol', 'shotgun', 'rifle'].includes(tool) && !state.bullets) { fireGun(tool); return; }
+  if (tool === 'bow' && !state.arrows) { audio.play('empty'); notify('Нет стрел — изготовьте в Q'); return; }
+  const warning = wearTool(state, tool); if (warning) notify(warning);
   animations.player.strike();
 
   if (['pistol', 'shotgun', 'rifle'].includes(tool)) { fireGun(tool); return; }
@@ -922,6 +982,7 @@ function interact() {
     else notify('Исследуйте западный конец пещеры; выход — на востоке, боковой проход — на севере');
     return;
   }
+  if (expansionUI.interact()) { refresh(); return; }
   // Check world loot chests!
   const wChest = worldChests.find(c => Math.hypot(player.x - c.x, player.z - c.z) < 3.6);
   if (wChest) {
@@ -939,9 +1000,9 @@ function interact() {
     if (place.id === 'radio' && state.rescued) { state.escaped = true; checkQuest(); saveGame(); openMenu('victory'); return; }
     notify(explore(state, place.id)); checkQuest(); saveGame(); refresh(); return;
   }
-  const b = state.structures.filter(b => ['door', 'chest', 'bed', 'campfire', 'garden'].includes(b.type) && Math.hypot(player.x - b.x, player.z - b.z) < 3.5).sort((a, b) => Math.hypot(player.x - a.x, player.z - a.z) - Math.hypot(player.x - b.x, player.z - b.z))[0];
+  const b = state.structures.filter(b => ['door', 'reinforcedDoor', 'chest', 'bed', 'campfire', 'garden'].includes(b.type) && Math.hypot(player.x - b.x, player.z - b.z) < 3.5).sort((a, b) => Math.hypot(player.x - a.x, player.z - a.z) - Math.hypot(player.x - b.x, player.z - b.z))[0];
   if (b?.type === 'garden') { notify(garden(state, b)); updateGardenModels(); saveGame(); refresh(); return; }
-  if (b?.type === 'door') {
+  if (['door', 'reinforcedDoor'].includes(b?.type)) {
     if (b.open && insideBox(player.x, player.z, { ...b, halfX: 1.3, halfZ: .7 })) { notify('Отойдите от дверного проёма'); return; }
     b.open = !b.open; buildings.get(b).getObjectByName('door-leaf').rotation.y = b.open ? -Math.PI / 2 : 0; saveGame(); return;
   }
@@ -976,7 +1037,7 @@ function updateProjectiles(dt) {
       if (Math.hypot(pos.x - player.x, pos.z - player.z) < 1.05 && Math.abs(pos.y - (player.y + 1.1)) < 1.3) {
         const raw = p.damage || 8;
         const mult = state.exoArmor ? .15 : state.heavyArmor ? .25 : state.armor ? .6 : 1;
-        const finalDmg = raw * mult;
+        const finalDmg = raw * mult * difficultyRules[state.difficulty].damage;
         state.hp = clamp(state.hp - finalDmg, 0, 100);
         animations.player.hit(); audio.play('hit');
         if (p.isFire) state.temp = Math.min(100, state.temp + 10);
@@ -1002,7 +1063,7 @@ function updateProjectiles(dt) {
     if (!sw.hitPlayer && Math.abs(Math.hypot(player.x - sw.x, player.z - sw.z) - rad) < 1.4 && player.y < sw.y + 1.1) {
       sw.hitPlayer = true;
       const mult = state.exoArmor ? .15 : state.heavyArmor ? .25 : state.armor ? .6 : 1;
-      const dmg = 18 * mult;
+      const dmg = 18 * mult * difficultyRules[state.difficulty].damage;
       state.hp = clamp(state.hp - dmg, 0, 100);
       player.vy = 6.5; player.ground = false;
       animations.player.hit(); audio.play('hit');
@@ -1017,8 +1078,9 @@ const bossTypes = ['golem', 'pyro', 'reaper', 'commander', 'brood'];
 
 function updateEnemies(dt) {
   aiTick++;
+  if (islandAt(player.x, player.z)) { bossHudEl.classList.add('hidden'); for (const e of enemies) e.group.visible = false; return; }
   // 3-Minute Wave Spawning
-  waveTimer -= dt;
+  if (state.difficulty !== 'peaceful') waveTimer -= dt;
   if (waveTimer <= 0) {
     waveTimer = 180;
     state.waveCount = (state.waveCount || 0) + 1;
@@ -1038,7 +1100,7 @@ function updateEnemies(dt) {
   }
 
   // Frequent Boss Spawns (every 2.5 minutes or at nightfall)
-  bossTimer -= dt;
+  if (state.difficulty !== 'peaceful') bossTimer -= dt;
   const night = state.time >= 20 || state.time < 5;
   const anyBossAlive = enemies.some(e => e.isBoss && e.alive);
   if (!anyBossAlive && (bossTimer <= 0 || (night && state.day !== state.lastBossDay))) {
@@ -1089,10 +1151,16 @@ function updateEnemies(dt) {
     const stepDt = isFar ? dt * 4 : dt;
 
     const ox = e.x, oz = e.z;
-    const intent = enemyIntent(e, { ...player, cave: state.cave }, state.time, elapsed);
+    const intent = enemyIntent(e, { ...player, cave: state.cave || (state.difficulty === 'peaceful' && !e.isAnimal) }, state.time, elapsed);
+
+    if (state.difficulty === 'peaceful') { intent.attack = false; intent.shoot = false; }
+    e.trapped = Math.max(0, (e.trapped || 0) - stepDt);
+    if (e.trapped) intent.speed = 0;
+    for (const trap of state.structures) { const damage = triggerTrap(trap, e); if (damage) damageEnemy(e, damage); }
+    if (!e.alive) continue;
 
     // Boss special abilities!
-    if (e.bossType === 'golem' && distToPlayer < 22 && !state.cave) {
+    if (e.bossType === 'golem' && distToPlayer < 22 && !state.cave && state.difficulty !== 'peaceful') {
       e.slamTimer = (e.slamTimer || 4) - stepDt;
       if (e.slamTimer <= 0) {
         e.slamTimer = 5.5;
@@ -1154,7 +1222,7 @@ function updateEnemies(dt) {
       if (clear) {
         const baseDmg = e.attackDmg || 7;
         const mult = state.exoArmor ? .15 : state.heavyArmor ? .25 : state.armor ? .6 : 1;
-        const finalDmg = baseDmg * mult;
+        const finalDmg = baseDmg * mult * difficultyRules[state.difficulty].damage;
         state.hp = clamp(state.hp - finalDmg, 0, 100);
         animations.enemies.get(e).strike(); audio.play('hit');
         if ((e.type === 'berserker' || e.type === 'wolf' || e.isBoss) && Math.random() < 0.4) {
@@ -1252,6 +1320,18 @@ function update(dt) {
     if (c.cooldown > 0) { c.cooldown = Math.max(0, c.cooldown - dt); if (c.cooldown === 0) c.model.scale.y = 1; }
   }
 
+  const completed = tickCraft(state, dt, recipes, stationContext());
+  if (completed) { notify(`Готово: ${labels[completed]}`); checkQuest(); saveGame(); }
+  const expansionMessage = tickExpansion(state, dt, player, raining);
+  if (expansionMessage) { notify(expansionMessage); saveGame(); }
+  expansionWorld.update(state, player, enemies, dt, elapsed);
+  const region = state.cave ? null : islandAt(player.x, player.z), needs = difficultyRules[state.difficulty].needs;
+  if (region?.id === 'snow' && !nearFire() && !state.torchOn) state.temp = Math.max(0, state.temp - dt * .65 * needs);
+  if (region?.id === 'swamp') state.water = Math.max(0, state.water - dt * .12 * needs);
+  if (region?.id === 'volcano') {
+    state.water = Math.max(0, state.water - dt * .2 * needs);
+    if (Math.hypot(player.x - region.x, player.z - region.z) < 7) state.hp = Math.max(0, state.hp - dt * 3 * difficultyRules[state.difficulty].damage);
+  }
   const adventureMessage = updateAdventure(state, dt, atShore(), raining);
   if (adventureMessage) { notify(adventureMessage); saveGame(); }
 
@@ -1261,8 +1341,8 @@ function update(dt) {
   const isMoving = held('forward') || held('back') || held('left') || held('right');
   const isSprinting = held('sprint') && isMoving && !aiming && state.stamina > 5 && state.temp > 15;
 
-  state.food = clamp(state.food - dt * (isSprinting ? .07 : .042), 0, 100);
-  state.water = clamp(state.water - dt * (isSprinting ? .095 : .06), 0, 100);
+  state.food = clamp(state.food - dt * (isSprinting ? .07 : .042) * needs, 0, 100);
+  state.water = clamp(state.water - dt * (isSprinting ? .095 : .06) * needs, 0, 100);
 
   if (state.sick > 0) {
     state.sick -= dt;
@@ -1271,7 +1351,7 @@ function update(dt) {
   }
   if (state.bleeding > 0) {
     state.bleeding -= dt;
-    state.hp = clamp(state.hp - dt * 1.5, 0, 100);
+    state.hp = clamp(state.hp - dt * 1.5 * difficultyRules[state.difficulty].damage, 0, 100);
     bleedEl.style.opacity = String(Math.min(0.6, state.bleeding / 6));
   } else {
     bleedEl.style.opacity = '0';
@@ -1297,18 +1377,18 @@ function update(dt) {
 
   if (state.temp < 25) {
     freezeEl.style.opacity = String((1 - state.temp / 25) * 0.6);
-    state.hp = clamp(state.hp - dt * 1.2, 0, 100);
+    state.hp = clamp(state.hp - dt * 1.2 * difficultyRules[state.difficulty].damage, 0, 100);
   } else {
     freezeEl.style.opacity = '0';
   }
 
-  if (!state.food || !state.water) state.hp = clamp(state.hp - dt * 1.8, 0, 100);
+  if (!state.food || !state.water) state.hp = clamp(state.hp - dt * 1.8 * difficultyRules[state.difficulty].damage, 0, 100);
 
   if (isSprinting) state.stamina = clamp(state.stamina - dt * 16, 0, 100);
   else if (isMoving) state.stamina = clamp(state.stamina + dt * 9, 0, 100);
   else state.stamina = clamp(state.stamina + dt * 20, 0, 100);
 
-  const speedMultiplier = (state.temp < 20 ? 0.75 : 1.0) * (aiming ? 0.65 : 1.0) * (state.exoArmor ? 1.1 : 1.0);
+  const speedMultiplier = (region?.id === 'swamp' ? .7 : 1) * (state.temp < 20 ? 0.75 : 1.0) * (aiming ? 0.65 : 1.0) * (state.exoArmor ? 1.1 : 1.0);
   const speed = (isSprinting ? 9.5 : 5.9) * speedMultiplier;
   const sin = Math.sin(player.yaw), cos = Math.cos(player.yaw);
   const nx = player.x + (mx * cos + mz * sin) * speed * dt, nz = player.z + (-mx * sin + mz * cos) * speed * dt;
@@ -1334,7 +1414,7 @@ function update(dt) {
   const floor = floorAt(player.x, player.z, player.y);
   player.vy -= 22 * dt; player.y += player.vy * dt;
   if (player.y <= floor) {
-    if (player.vy < -16) state.hp = clamp(state.hp - 8, 0, 100);
+    if (player.vy < -16) state.hp = clamp(state.hp - 8 * difficultyRules[state.difficulty].damage, 0, 100);
     player.y = floor; player.vy = 0; player.ground = true; player.jumps = 0; player.coyote = 0.14;
   } else {
     player.coyote = Math.max(0, player.coyote - dt);
@@ -1392,9 +1472,10 @@ function update(dt) {
       const place = nearbyLocation(), plot = nearbyBuilding('garden');
       if (state.cave) hint.textContent = 'E: исследовать / выйти · Запад: руда · Северный проход, затем восток: артефакт';
       else if (place) hint.textContent = `E: ${place.name}${place.id === 'radio' && state.rescued ? ' · покинуть остров' : ''}`;
-      else if (plot) hint.textContent = `E: грядка · ${!plot.planted ? 'посадить семена' : plot.growth >= 120 ? 'собрать урожай' : !plot.moisture ? 'полить' : `растёт ${Math.floor(plot.growth / 120 * 100)}%`}`;
+      else if (plot) hint.textContent = `E: грядка · ${!plot.planted ? 'посадить семена' : plot.growth >= (crops[plot.crop]?.duration || 120) ? 'собрать урожай' : !plot.moisture ? 'полить' : `растёт ${Math.floor(plot.growth / (crops[plot.crop]?.duration || 120) * 100)}%`}`;
       else if (atShore()) hint.textContent = state.fishing > 0 ? `Поклёвка через ${Math.ceil(state.fishing)} с · Оставайтесь у моря` : 'E: рыбалка / набрать воду';
     }
+    if (!buildType && expansionUI.hint()) hint.textContent = expansionUI.hint();
     hint.textContent = boundText(hint.textContent);
   }
   if (saveTimer > 20) { saveTimer = 0; if (state.hp > 0) saveGame(); }

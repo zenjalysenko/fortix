@@ -2,6 +2,22 @@ import * as THREE from 'three';
 import { createCharacter, characterParts } from '../models/index.js';
 
 export function animateCharacter(group, { enemy = false } = {}) {
+  if (group.userData.animal) {
+    let phase = 0, death = 0;
+    return {
+      hit() {}, strike() {},
+      update(dt, { speed = 0, alive = true } = {}) {
+        phase += dt * (speed > .1 ? 12 : 2);
+        death = THREE.MathUtils.damp(death, alive ? 0 : 1, 9, dt);
+        group.visible = death < .99;
+        group.rotation.z = death * Math.PI / 2;
+        for (const child of group.children) {
+          if (child.name.startsWith('leg-')) child.rotation.x = Math.sin(phase + (child.position.x * child.position.z > 0 ? Math.PI : 0)) * Math.min(.6, speed * .15);
+          if (child.name.startsWith('wing-')) child.rotation.z = Math.sin(phase) * (speed > .1 ? .7 : .1) * (child.position.x < 0 ? -1 : 1);
+        }
+      },
+    };
+  }
   if (!group.getObjectByName('character-rig')) {
     const model = createCharacter({ enemy });
     group.clear();
