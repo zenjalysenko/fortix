@@ -14,6 +14,8 @@ export const defaultBindings = {
   rotate: 'KeyR',
   map: 'KeyM',
   marker: 'KeyP',
+  dismantle: 'KeyV',
+  cycle: 'KeyG',
   pause: 'Escape',
 };
 
@@ -33,6 +35,8 @@ export const controlLabels = {
   rotate: 'Поворот',
   map: 'Карта',
   marker: 'Метка',
+  dismantle: 'Разобрать',
+  cycle: 'Смена оружия',
   pause: 'Пауза',
 };
 

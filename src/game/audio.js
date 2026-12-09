@@ -50,7 +50,7 @@ export function createAudio() {
     start,
     volume(value) { if (master) master.gain.value = value; },
     pause() { if (context?.state === 'running') context.suspend().catch(() => {}); },
-    update(distance, time, cave) { if (seaGain) seaGain.gain.value = cave ? .01 : .04 + Math.min(1, distance / 140) * (.12 + Math.sin(time * .3) * .025); },
+    update(distance, time, cave) { if (seaGain) seaGain.gain.value = cave ? .01 : .04 + Math.min(1, distance / 280) * (.12 + Math.sin(time * .3) * .025); },
     play(kind) {
       if (kind === 'step') tone(95, .09, .08, 'triangle');
       if (kind === 'hit') tone(180, .15, .18, 'sawtooth');
@@ -59,10 +59,24 @@ export function createAudio() {
       if (kind === 'quest') { tone(660, .4, .12); tone(880, .6, .08); }
       if (kind === 'use') tone(320, .16, .09);
       if (kind === 'jump') { tone(260, .14, .12, 'sine'); tone(420, .12, .08, 'triangle'); }
+      if (kind === 'heal') { tone(520, .18, .1, 'sine'); tone(680, .25, .09, 'sine'); }
+      if (kind === 'loot') { tone(523, .14, .12, 'triangle'); tone(659, .18, .12, 'triangle'); tone(784, .28, .11, 'sine'); }
+      if (kind === 'empty') { tone(900, .035, .08, 'square'); }
+      if (kind === 'slam') { noise(0.35, 0.5, 450); tone(55, 0.45, 0.45, 'sawtooth'); }
       if (kind === 'shoot') {
         noise(0.24, 0.55, 3600);
         tone(160, 0.1, 0.45, 'sawtooth');
         tone(65, 0.22, 0.5, 'triangle');
+      }
+      if (kind === 'shotgun') {
+        noise(0.38, 0.75, 2200);
+        tone(110, 0.2, 0.6, 'sawtooth');
+        tone(48, 0.35, 0.65, 'triangle');
+      }
+      if (kind === 'rifle') {
+        noise(0.18, 0.55, 4800);
+        tone(220, 0.08, 0.45, 'sawtooth');
+        tone(85, 0.15, 0.4, 'square');
       }
       if (kind === 'boss') {
         tone(90, 0.8, 0.45, 'sawtooth');

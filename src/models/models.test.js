@@ -76,7 +76,7 @@ test('island mesh and gameplay heights agree, including cave plateau', () => {
     assert.ok(Math.abs(positions.getY(i) - terrain(positions.getX(i), positions.getZ(i))) < .0001);
   }
   assert.equal(terrain(-75, -24), 8);
-  assert.equal(terrain(160, 160), -.8);
+  assert.equal(terrain(320, 320), -.8);
 });
 
 test('all GLB files have valid chunks, buffers, animation references and local textures', () => {

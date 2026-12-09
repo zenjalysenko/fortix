@@ -69,26 +69,46 @@ export function overlaps(a, b) {
   return true;
 }
 
+export function structureMaxHp(type) {
+  return { floor: 35, wall: 30, door: 25, roof: 30, chest: 30, bed: 25, campfire: 25, garden: 20 }[type] || 30;
+}
+
+export function dismantleRefund(type, recipes) {
+  const cost = recipes[type]?.cost || { wood: 2 };
+  const refund = {};
+  for (const [k, v] of Object.entries(cost)) {
+    const amt = Math.max(1, Math.ceil(v * 0.6));
+    refund[k] = amt;
+  }
+  return refund;
+}
+
 export function placement(type, player, yaw, structures, terrain) {
   let x = Math.round((player.x - Math.sin(player.yaw) * 5) / 4) * 4;
   let z = Math.round((player.z - Math.cos(player.yaw) * 5) / 4) * 4;
-  const floor = structures.find(b => b.type === 'floor' && b.x === x && b.z === z);
-  if (type === 'wall' || type === 'door') { x += Math.sin(yaw) * 2; z += Math.cos(yaw) * 2; }
+  let floor = structures.find(b => b.type === 'floor' && Math.abs(b.x - x) < .1 && Math.abs(b.z - z) < .1);
+  if (type === 'wall' || type === 'door') {
+    const wx = x + Math.sin(yaw) * 2, wz = z + Math.cos(yaw) * 2;
+    if (!floor) {
+      floor = structures.find(b => b.type === 'floor' && Math.hypot(b.x - (wx + Math.sin(yaw) * 2), b.z - (wz + Math.cos(yaw) * 2)) < .1);
+    }
+    x = wx; z = wz;
+  }
   const y = floor ? floor.y + .22 : terrain(x, z);
-  return { type, x, y, z, yaw, open: false, items: {} };
+  return { type, x, y, z, yaw, open: false, items: {}, hp: structureMaxHp(type) };
 }
 
 export function placementReason(b, state, player, terrain, obstacles) {
   if (state.cave) return 'В пещере строить нельзя';
   if (!state[b.type]) return 'Сначала изготовьте комплект в Q';
   if (state.structures.length >= 500) return 'Достигнут лимит 500 построек';
-  if (Math.hypot(b.x, b.z) > 138) return 'Слишком близко к воде';
+  if (Math.hypot(b.x, b.z) > 275) return 'Слишком близко к воде';
   if (state.structures.some(o => o.type === b.type && Math.hypot(o.x - b.x, o.z - b.z) < .1 && (b.type !== 'wall' || Math.abs(Math.sin(o.yaw - b.yaw)) < .1))) return 'Место уже занято';
   if (['roof', 'bed', 'chest'].includes(b.type) && !state.structures.some(o => o.type === 'floor' && Math.abs(o.x - b.x) < .1 && Math.abs(o.z - b.z) < .1)) return 'Нужен пол под постройкой';
   const footprint = buildingBoxes(b)[0] || { ...b, halfX: 1.95, halfZ: 1.95 };
   if (insideBox(player.x, player.z, footprint, .7) && b.type !== 'roof') return 'Отойдите от места строительства';
   const heights = [-1, 1].flatMap(x => [-1, 1].map(z => terrain(b.x + x * 1.8, b.z + z * 1.8)));
-  if (['floor','garden'].includes(b.type) && Math.max(...heights) - Math.min(...heights) > 1.5) return 'Слишком крутой склон';
+  if (['floor','garden'].includes(b.type) && Math.max(...heights) - Math.min(...heights) > 2.2) return 'Слишком крутой склон';
   if (b.type === 'garden' && state.structures.some(o=>o.type==='floor' && Math.hypot(o.x-b.x,o.z-b.z)<.1)) return 'Грядку нужно ставить на земле';
   if (b.type !== 'roof' && obstacles.some(o => overlaps(footprint, o))) return 'Препятствие на месте строительства';
   if (state.structures.some(o => {

@@ -75,6 +75,16 @@ export function createResource(kind) {
     mesh(group, 'loot-pistol-barrel', bevelBox(.06, .08, .32, .015), 'stone', '#2c3033', [0, .22, .07], { metalness: .85, roughness: .2 });
   } else if (kind === 'heavyArmor') {
     mesh(group, 'loot-heavy-plate', bevelBox(.45, .45, .15, .03), 'stone', '#3f454a', [0, .25, 0], { metalness: .85, roughness: .25 });
+  } else if (kind === 'shotgun' || kind === 'rifle') {
+    mesh(group, 'loot-gun-stock', bevelBox(.07, .14, .28, .02), 'wood', '#5a3b22', [0, .14, -.18]);
+    mesh(group, 'loot-gun-body', bevelBox(.08, .11, .45, .015), 'stone', kind === 'rifle' ? '#1e2226' : '#353a3e', [0, .18, .1], { metalness: .85, roughness: .25 });
+  } else if (kind === 'medkit' || kind === 'bandage') {
+    mesh(group, 'loot-med-box', bevelBox(.36, .18, .28, .02), 'cloth', kind === 'medkit' ? '#e8eceb' : '#d8d2c0', [0, .12, 0]);
+    mesh(group, 'loot-med-cross', bevelBox(.16, .04, .06, .01), 'skin', '#d93838', [0, .22, 0]);
+  } else if (kind === 'scrap' || kind === 'cannedFood' || kind === 'leather') {
+    mesh(group, 'loot-item', bevelBox(.32, .2, .26, .02), kind === 'leather' ? 'leather' : 'stone', kind === 'leather' ? '#8c5a3c' : kind === 'cannedFood' ? '#b89f68' : '#737d82', [0, .12, 0], { metalness: kind === 'leather' ? 0 : .6 });
+  } else if (kind === 'crystalAxe' || kind === 'exoArmor') {
+    mesh(group, 'loot-legend', new THREE.OctahedronGeometry(.26), 'crystal', '#ffd55e', [0, .28, 0], { emissive: '#ff9d00', emissiveIntensity: .8, metalness: .7, roughness: .2 });
   } else throw new Error(`Unknown resource: ${kind}`);
   return batchByMaterial(group);
 }

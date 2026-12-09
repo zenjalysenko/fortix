@@ -5,21 +5,28 @@ export const labels = {
   rod: 'Удочка', bait: 'Наживка', rawFish: 'Сырая рыба', cookedFish: 'Жареная рыба',
   garden: 'Грядка', seeds: 'Семена', vegetables: 'Овощи', artifact: 'Артефакт',
   circuit: 'Плата радио', antenna: 'Антенна', battery: 'Аккумулятор',
-  wood: 'Дерево', stone: 'Камень', ore: 'Руда', berries: 'Ягоды', meat: 'Сырое мясо',
-  cookedMeat: 'Жареное мясо', dirtyWater: 'Грязная вода', cleanWater: 'Чистая вода',
-  axe: 'Топор', pickaxe: 'Кирка', spear: 'Копьё', bow: 'Лук', arrows: 'Стрелы',
-  armor: 'Броня', ironAxe: 'Железный топор', ironPickaxe: 'Железная кирка', torch: 'Факел', flask: 'Фляга',
-  pistol: 'Пистолет', bullets: 'Патроны', heavyArmor: 'Тяжёлая броня',
+  wood: 'Дерево', stone: 'Камень', ore: 'Руда', scrap: 'Металлолом', leather: 'Шкура',
+  berries: 'Ягоды', meat: 'Сырое мясо', cookedMeat: 'Жареное мясо', cannedFood: 'Консервы',
+  dirtyWater: 'Грязная вода', cleanWater: 'Чистая вода',
+  bandage: 'Бинт', medkit: 'Аптечка',
+  axe: 'Топор', pickaxe: 'Кирка', spear: 'Копьё', crystalAxe: 'Кристальный топор',
+  bow: 'Лук', arrows: 'Стрелы',
+  pistol: 'Пистолет', shotgun: 'Дробовик', rifle: 'Штурмовая винтовка', bullets: 'Патроны',
+  armor: 'Броня', heavyArmor: 'Тяжёлая броня', exoArmor: 'Экзо-броня',
+  torch: 'Факел', flask: 'Фляга',
   wall: 'Стена', floor: 'Пол', door: 'Дверь', roof: 'Крыша', chest: 'Сундук', bed: 'Кровать', campfire: 'Костёр',
 };
+export const weaponKeys = ['axe', 'pickaxe', 'spear', 'crystalAxe', 'bow', 'pistol', 'shotgun', 'rifle'];
 export const buildingTypes = ['floor', 'wall', 'door', 'roof', 'chest', 'bed', 'campfire', 'garden'];
-export const hotbar = ['berries', 'cookedMeat', 'cleanWater', 'axe', 'pickaxe', 'spear', 'bow', 'pistol'];
+export const hotbar = ['berries', 'cookedMeat', 'cleanWater', 'bandage', 'axe', 'pickaxe', 'bow', 'pistol'];
 export const recipes = {
   rod: { cost: { wood: 4, stone: 1 }, unique: true },
   bait: { cost: { berries: 1 }, amount: 3 },
   seeds: { cost: { berries: 1 }, amount: 2 },
   garden: { cost: { wood: 4, stone: 2 } },
   cookedFish: { cost: { rawFish: 1, wood: 1 }, fire: true },
+  bandage: { cost: { berries: 1, wood: 1 }, amount: 2 },
+  medkit: { cost: { bandage: 2, ore: 2, cleanWater: 1 }, fire: true },
   axe: { cost: { wood: 3, stone: 2 }, unique: true },
   pickaxe: { cost: { wood: 3, stone: 4 }, unique: true },
   spear: { cost: { wood: 4, stone: 2 }, unique: true },
@@ -31,7 +38,9 @@ export const recipes = {
   torch: { cost: { wood: 1, ore: 1 }, unique: true },
   flask: { cost: { wood: 2, stone: 2 }, unique: true },
   pistol: { cost: { ore: 8, wood: 4 }, unique: true, fire: true },
-  bullets: { cost: { ore: 1, wood: 1 }, amount: 6, fire: true },
+  shotgun: { cost: { ore: 10, scrap: 4, wood: 4 }, unique: true, fire: true },
+  rifle: { cost: { ore: 14, scrap: 6, wood: 4 }, unique: true, fire: true },
+  bullets: { cost: { ore: 1, wood: 1 }, amount: 8, fire: true },
   heavyArmor: { cost: { ore: 10, wood: 5 }, requires: 'armor', unique: true, fire: true },
   floor: { cost: { wood: 4 } }, wall: { cost: { wood: 4 } }, door: { cost: { wood: 3, stone: 1 } },
   roof: { cost: { wood: 5 } }, chest: { cost: { wood: 4, stone: 1 } },
@@ -42,7 +51,7 @@ export const recipes = {
 
 export function createState() {
   const inventory = Object.fromEntries(Object.keys(labels).map(key => [key, 0]));
-  return { ...inventory, berries: 2, bullets: 12, hp: 100, food: 88, water: 92, temp: 100, stamina: 100,
+  return { ...inventory, berries: 2, bandage: 1, bullets: 12, hp: 100, food: 88, water: 92, temp: 100, stamina: 100,
     bleeding: 0, sick: 0, waveTimer: 180, waveCount: 0, day: 1, time: 8,
     paused: true, cave: false, torchOn: false, equipped: 'hands', quest: 0,
     gatheredWood: 0, gatheredStone: 0, nightDay: 0, caveExplored: false,
@@ -71,13 +80,28 @@ export function craftItem(state, key, nearFire) {
 
 export function useItem(state, key) {
   if (!state[key]) return 'Предмета нет — изготовьте или найдите его';
-  if (['berries', 'cookedMeat', 'cookedFish', 'vegetables'].includes(key)) {
+  if (['berries', 'cookedMeat', 'cookedFish', 'vegetables', 'cannedFood'].includes(key)) {
     if (state.food >= 100) return 'Вы уже сыты';
     state[key]--;
-    state.food = clamp(state.food + ({ berries: 22, cookedMeat: 48, cookedFish: 40, vegetables: 28 }[key]), 0, 100);
+    state.food = clamp(state.food + ({ berries: 22, cookedMeat: 48, cookedFish: 40, vegetables: 28, cannedFood: 60 }[key]), 0, 100);
     if (key === 'berries') state.water = clamp(state.water + 7, 0, 100);
-    if (state.bleeding > 0) { state.bleeding = Math.max(0, state.bleeding - 4); }
+    if (key === 'cannedFood') state.water = clamp(state.water + 15, 0, 100);
+    if (state.bleeding > 0) state.bleeding = Math.max(0, state.bleeding - 4);
     return `Использовано: ${labels[key]}`;
+  }
+  if (key === 'bandage') {
+    if (state.hp >= 100 && state.bleeding <= 0) return 'Вы не ранены';
+    state.bandage--;
+    state.bleeding = 0;
+    state.hp = clamp(state.hp + 20, 0, 100);
+    return 'Бинт применён: кровотечение остановлено (+20 HP)';
+  }
+  if (key === 'medkit') {
+    if (state.hp >= 100 && state.bleeding <= 0 && state.sick <= 0) return 'Вы полностью здоровы';
+    state.medkit--;
+    state.bleeding = 0; state.sick = 0;
+    state.hp = clamp(state.hp + 60, 0, 100);
+    return 'Аптечка использована: травмы и болезни вылечены (+60 HP)';
   }
   if (key === 'cleanWater') {
     if (state.water >= 100) return 'Вы не чувствуете жажды';
@@ -89,13 +113,13 @@ export function useItem(state, key) {
     state.dirtyWater--;
     state.water = clamp(state.water + 25, 0, 100);
     if (Math.random() < 0.5) {
-      state.sick = 12;
+      state.sick = 14;
       return 'Вы выпили сырую воду и почувствовали тошноту!';
     }
     return 'Вы выпили сырую воду';
   }
   if (key === 'torch') { state.torchOn = !state.torchOn; return state.torchOn ? 'Факел зажжён (согревает)' : 'Факел потушен'; }
-  if (['axe', 'pickaxe', 'spear', 'bow', 'pistol'].includes(key)) {
+  if (weaponKeys.includes(key)) {
     if (state.equipped === key) { state.equipped = 'hands'; return 'Оружие убрано · Руки'; }
     state.equipped = key;
     return `Экипировано: ${labels[key]}`;
@@ -160,24 +184,46 @@ export function enemyIntent(enemy, player, time, elapsed) {
   const guardRange = Math.hypot(player.x - enemy.spawnX, player.z - enemy.spawnZ);
   if (enemy.type === 'guard' && guardRange >= 20) return { x: enemy.spawnX, z: enemy.spawnZ, speed: .9, attack: false };
 
-  // Detection range: large by day, huge at night
-  const aggroRange = enemy.isBoss ? 110 : night ? 70 : enemy.type === 'scout' ? 45 : enemy.type === 'berserker' ? 55 : (enemy.type === 'guard' ? 18 : 48);
+  // Wildlife AI
+  if (enemy.isAnimal) {
+    if (enemy.type === 'deer') {
+      if (d < 22 || enemy.hp < enemy.maxHp) return { x: enemy.x - dx, z: enemy.z - dz, speed: 6.5, attack: false };
+    } else if (enemy.type === 'boar') {
+      if (d < 14 || enemy.hp < enemy.maxHp) return { x: player.x, z: player.z, speed: d < 1.8 ? 0 : 4.2, attack: d < 1.9 };
+    } else if (enemy.type === 'wolf') {
+      if (d < (night ? 45 : 26) || enemy.hp < enemy.maxHp) return { x: player.x, z: player.z, speed: d < 1.7 ? 0 : 4.8, attack: d < 1.9 };
+    }
+    return {
+      x: enemy.spawnX + Math.sin(elapsed * .22 + enemy.phase) * 14,
+      z: enemy.spawnZ + Math.cos(elapsed * .22 + enemy.phase) * 14,
+      speed: 1.4,
+      attack: false,
+    };
+  }
+
+  // Hostiles & Bosses
+  const aggroRange = enemy.isBoss ? 140 : night ? 75 : enemy.type === 'sniper' ? 58 : enemy.type === 'stalker' ? 60 : enemy.type === 'berserker' ? 56 : (enemy.type === 'guard' ? 18 : 48);
 
   if (d < aggroRange) {
-    if (enemy.type === 'shaman') {
-      if (d < 7) return { x: enemy.x - dx, z: enemy.z - dz, speed: 3.0, attack: false, shoot: d < 22 };
-      if (d > 16) return { x: player.x, z: player.z, speed: 2.3, attack: false, shoot: false };
+    if (enemy.type === 'shaman' || enemy.type === 'sniper') {
+      const minD = enemy.type === 'sniper' ? 14 : 7;
+      const maxD = enemy.type === 'sniper' ? 32 : 18;
+      if (d < minD) return { x: enemy.x - dx, z: enemy.z - dz, speed: 3.1, attack: false, shoot: d < maxD + 6 };
+      if (d > maxD) return { x: player.x, z: player.z, speed: 2.5, attack: false, shoot: enemy.type === 'sniper' && d < 38 };
       return { x: enemy.x, z: enemy.z, speed: 0, attack: d < 2.0, shoot: true };
     }
-    if (enemy.bossType === 'pyro') {
-      // Fire boss shoots fireballs from distance too!
-      if (d > 10) {
-        return { x: player.x, z: player.z, speed: 2.5, attack: false, shoot: d < 35 };
-      }
-      return { x: player.x, z: player.z, speed: 2.0, attack: d < 3.2, shoot: true };
+    if (enemy.bossType === 'pyro' || enemy.bossType === 'commander' || enemy.bossType === 'brood') {
+      const ideal = enemy.bossType === 'commander' ? 15 : 11;
+      if (d > ideal) return { x: player.x, z: player.z, speed: enemy.bossType === 'commander' ? 2.6 : 2.5, attack: false, shoot: d < 42 };
+      return { x: player.x, z: player.z, speed: 1.8, attack: d < 3.2, shoot: true };
     }
 
-    const speed = enemy.isBoss ? (enemy.bossType === 'reaper' ? 3.3 : (night ? 2.8 : 2.4)) : enemy.type === 'scout' ? (night ? 4.2 : 3.6) : enemy.type === 'berserker' ? 3.3 : (night ? 2.9 : 2.4);
+    const speed = enemy.isBoss
+      ? (enemy.bossType === 'reaper' ? 3.8 : (night ? 2.9 : 2.5))
+      : enemy.type === 'stalker' ? (night ? 4.8 : 4.0)
+      : enemy.type === 'scout' ? (night ? 4.2 : 3.6)
+      : enemy.type === 'berserker' ? 3.3
+      : (night ? 2.9 : 2.4);
     const attackRange = enemy.isBoss ? 3.2 : 1.95;
     return {
       x: player.x,
@@ -187,7 +233,7 @@ export function enemyIntent(enemy, player, time, elapsed) {
     };
   }
 
-  const wanderRadius = enemy.isBoss ? 15 : enemy.type === 'scout' ? 12 : 7;
+  const wanderRadius = enemy.isBoss ? 18 : enemy.type === 'scout' ? 14 : 8;
   return {
     x: enemy.spawnX + Math.sin(elapsed * .25 + enemy.phase) * wanderRadius,
     z: enemy.spawnZ + Math.cos(elapsed * .25 + enemy.phase) * wanderRadius,
@@ -215,28 +261,29 @@ export function loadSave(raw) {
     for (const key of ['cave', 'torchOn', 'caveExplored', 'caveLoot', 'ruinsExplored', 'golemDefeated', 'signalSent', 'rescued', 'escaped']) state[key] = source[key] === true;
     state.rescueTimer = Number.isFinite(source.rescueTimer) ? clamp(source.rescueTimer, 0, 60) : 60;
     state.fishing = Number.isFinite(source.fishing) ? clamp(source.fishing, 0, 6) : 0;
-    if (['axe','pickaxe','spear','bow','pistol'].includes(source.equipped) && state[source.equipped]) state.equipped = source.equipped;
+    if (weaponKeys.includes(source.equipped) && state[source.equipped]) state.equipped = source.equipped;
     if (source.weapon === 1) state.axe = Math.max(1, state.axe);
     if (Number.isFinite(source.wallKit)) state.wall = Math.max(state.wall, clamp(Math.floor(source.wallKit),0,100000));
     if (!state.flask) state.dirtyWater = state.cleanWater = 0;
     state.cleanWater = Math.min(4,state.cleanWater); state.dirtyWater = Math.min(4-state.cleanWater,state.dirtyWater);
-    const position = p => p && Number.isFinite(p.x) && Number.isFinite(p.z) && Math.hypot(p.x, p.z) <= 150;
-    state.spawn = position(source.spawn) && Math.hypot(source.spawn.x,source.spawn.z)<=146 ? { x: source.spawn.x, z: source.spawn.z } : null;
+    const position = p => p && Number.isFinite(p.x) && Number.isFinite(p.z) && Math.hypot(p.x, p.z) <= 300;
+    state.spawn = position(source.spawn) && Math.hypot(source.spawn.x,source.spawn.z)<=286 ? { x: source.spawn.x, z: source.spawn.z } : null;
     state.markers = (Array.isArray(source.markers) ? source.markers : []).filter(position).slice(0, 20).map(p => ({ x: p.x, z: p.z }));
-    state.structures = (Array.isArray(source.structures) ? source.structures : []).filter(b => position(b) && buildingTypes.includes(b.type) && Number.isFinite(b.y) && b.y >= -10 && b.y < 40 && Number.isFinite(b.yaw)).slice(0, 500).map(b => ({ type: b.type, x: b.x, y: b.y, z: b.z, yaw: b.yaw, open: b.open === true,
+    state.structures = (Array.isArray(source.structures) ? source.structures : []).filter(b => position(b) && buildingTypes.includes(b.type) && Number.isFinite(b.y) && b.y >= -10 && b.y < 50 && Number.isFinite(b.yaw)).slice(0, 500).map(b => ({ type: b.type, x: b.x, y: b.y, z: b.z, yaw: b.yaw, open: b.open === true,
+      hp: Number.isFinite(b.hp) ? clamp(b.hp, 1, 100) : 30,
       planted: b.type === 'garden' && b.planted === true,
       growth: Number.isFinite(b.growth) ? clamp(b.growth, 0, 120) : 0,
       moisture: Number.isFinite(b.moisture) ? clamp(b.moisture, 0, 120) : 0,
-      items: b.type==='chest' ? Object.fromEntries(['wood', 'stone', 'ore', 'berries', 'meat', 'cookedMeat', 'rawFish', 'cookedFish', 'seeds', 'vegetables', 'bait', 'dirtyWater', 'cleanWater', 'arrows', 'bullets'].map(k => [k, Number.isFinite(b.items?.[k]) ? clamp(Math.floor(b.items[k]), 0, 100000) : 0])) : {} }));
-    state.harvested = [...new Set((Array.isArray(source.harvested) ? source.harvested : []).filter(id => typeof id === 'string' && /^(tree|rock)-\d{1,3}$/.test(id)))].slice(0,435);
-    state.enemyState = (Array.isArray(source.enemyState) ? source.enemyState : []).slice(0,25).map(e => position(e) && Number.isFinite(e.hp) && Number.isFinite(e.respawn) ? {
-      x:e.x,z:e.z,hp:clamp(e.hp,0,120),alive:e.alive===true&&e.hp>0,respawn:clamp(e.respawn,0,300),attack:Number.isFinite(e.attack)?clamp(e.attack,0,1.2):1,cacheOre:clamp(Number(e.cacheOre)||0,0,3),
+      items: b.type==='chest' ? Object.fromEntries(['wood', 'stone', 'ore', 'scrap', 'leather', 'berries', 'meat', 'cookedMeat', 'cannedFood', 'rawFish', 'cookedFish', 'seeds', 'vegetables', 'bait', 'dirtyWater', 'cleanWater', 'arrows', 'bullets', 'bandage', 'medkit'].map(k => [k, Number.isFinite(b.items?.[k]) ? clamp(Math.floor(b.items[k]), 0, 100000) : 0])) : {} }));
+    state.harvested = [...new Set((Array.isArray(source.harvested) ? source.harvested : []).filter(id => typeof id === 'string' && /^(tree|rock)-\d{1,3}$/.test(id)))].slice(0,850);
+    state.enemyState = (Array.isArray(source.enemyState) ? source.enemyState : []).slice(0,50).map(e => position(e) && Number.isFinite(e.hp) && Number.isFinite(e.respawn) ? {
+      x:e.x,z:e.z,hp:clamp(e.hp,0,200),alive:e.alive===true&&e.hp>0,respawn:clamp(e.respawn,0,300),attack:Number.isFinite(e.attack)?clamp(e.attack,0,1.2):1,cacheOre:clamp(Number(e.cacheOre)||0,0,3),
     } : null);
     state.settings.volume = Number.isFinite(source.settings?.volume) ? clamp(source.settings.volume, 0, 1) : .35;
     state.settings.sensitivity = Number.isFinite(source.settings?.sensitivity) ? clamp(source.settings.sensitivity, .3, 2.5) : 1;
     state.settings.quality = ['low', 'medium', 'high'].includes(source.settings?.quality) ? source.settings.quality : 'medium';
     state.settings.bindings = loadBindings(source.settings?.bindings);
-    const player = position(data.player) && Math.hypot(data.player.x,data.player.z)<=146 ? { x: data.player.x, z: data.player.z } : { x: 0, z: 0 };
+    const player = position(data.player) && Math.hypot(data.player.x,data.player.z)<=286 ? { x: data.player.x, z: data.player.z } : { x: 0, z: 0 };
     if (state.cave && !caveWalkable(player.x,player.z)) state.cave=false;
     return { state, player };
   } catch { return null; }
