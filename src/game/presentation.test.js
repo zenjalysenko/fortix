@@ -1,3 +1,4 @@
+import { createSite, islands as locations, animals } from '../site/catalog.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
@@ -96,4 +97,55 @@ test('menu renders animated geometry at both aspect ratios and releases it', () 
   for (const aspect of [.52,1,1.78]) title.render(renderer, .016, aspect);
   title.dispose();
   assert.equal(world.children.length, 0);
+});
+
+test('the website cycles both collections independently and links to the live archipelago', () => {
+  const site = createSite();
+  assert.deepEqual(locations.map(l => l.id).sort(), ['home', ...islands.map(i => i.id)].sort());
+  site.step(-1);
+  assert.equal(site.entry.id, 'volcano');
+  site.visit('bestiary');
+  assert.equal(site.entry.id, 'deer');
+  site.step(1);
+  site.visit('world');
+  assert.equal(site.entry.id, 'volcano');
+  site.step(1);
+  assert.equal(site.entry.id, 'home');
+  site.visit('bestiary');
+  assert.equal(site.entry.id, 'wolf');
+  site.visit('invalid');
+  assert.equal(site.page, 'home');
+});
+
+test('website orbits all islands and animals without visible overlap or retained old models', () => {
+  const viewer = createTitleScene();
+  let scene;
+  const renderer = { render(root, camera) {
+    scene = root;
+    root.updateMatrixWorld(true);
+    assert.ok(camera.projectionMatrix.elements.every(Number.isFinite));
+    root.traverseVisible(node => assert.ok(node.matrixWorld.elements.every(Number.isFinite)));
+  } };
+  let previous;
+  for (const page of ['world', 'bestiary']) {
+    for (const {id} of page === 'world' ? locations : animals) {
+      viewer.setView(page,id);
+      viewer.pan(-.2,.2);
+      viewer.rotate(.32);
+      for (const ratio of [.45, 1.33, 1.77]) viewer.render(renderer, .016, ratio);
+      const current = scene.getObjectByName(id);
+      assert.ok(current);
+      if (previous) assert.equal(scene.getObjectByName(previous), undefined);
+      const names = new Set();
+      scene.traverseVisible(node => names.add(node.name));
+      assert.ok(!names.has('hero') && names.has(id));
+      if (page === 'bestiary') assert.ok(!names.has('lighthouse'));
+      previous = id;
+    }
+  }
+  viewer.setView('home','home');
+  viewer.render(renderer, .016, 1.78);
+  assert.ok(scene.getObjectByName('hero').visible);
+  viewer.dispose();
+  assert.equal(scene.children.length, 0);
 });

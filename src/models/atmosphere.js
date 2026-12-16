@@ -51,7 +51,7 @@ const skyFragment = noise + `
 `;
 
 // Shared sun, cloud cover and time for sky and specular highlights on the sea.
-export function addSky(scene, ocean) {
+export function addSky(scene, ocean, shoreline = null) {
   const uniforms = {
     sunDir: { value: new THREE.Vector3() }, seconds: { value: 0 },
     daylight: { value: 1 }, haze: { value: 0 },
@@ -79,12 +79,14 @@ export function addSky(scene, ocean) {
   sea.onBeforeCompile = shader => {
     displace(shader);
     Object.assign(shader.uniforms, uniforms);
+    if (shoreline) shader.uniforms.shoreline = { value: shoreline };
     shader.vertexShader = 'varying vec3 seaPoint;\n' + shader.vertexShader.replace('#include <project_vertex>', `
       seaPoint = (modelMatrix * vec4(transformed, 1.)).xyz;
       #include <project_vertex>
     `);
     shader.fragmentShader = noise + `
       varying vec3 seaPoint;
+      ${shoreline ? 'uniform vec3 shoreline;' : ''}
       uniform vec3 sunDir;
       uniform float seconds, daylight, haze;
     ` + shader.fragmentShader.replace('#include <opaque_fragment>', `
@@ -100,11 +102,21 @@ export function addSky(scene, ocean) {
       color += vec3(.057,.126,.154) * glitter * glitter;
       color = mix(color, vec3(.912,.421,.154), ray * .89);
       color += vec3(2.5,1.52,.539) * ray * glitter;
+      ${shoreline ? `
+      if (shoreline.z > 0.) {
+        vec2 shore = (seaPoint.xz - shoreline.xy) / shoreline.z;
+        float beach = length(shore) + (noise21(shore*.47) - .5)*2.1;
+        float shallows = 1. - smoothstep(14., 23., beach);
+        color *= 1. - .68 * (1. - smoothstep(12.,19.,beach));
+        color += vec3(.012,.112,.077) * shallows;
+        float surf = smoothstep(.48,.88,sin(beach * 3.1 + seconds + foam*2.));
+        color += vec3(.54,.79,.77) * surf * shallows * glitter;
+      }` : ''}
       outgoingLight = color * (.116 + daylight * .74) * (1. - .58 * haze);
       #include <opaque_fragment>
     `);
   };
-  sea.customProgramCacheKey = () => 'fortinex-sea';
+  sea.customProgramCacheKey = () => shoreline ? 'fortinex-bay' : 'fortinex-sea';
   return (direction, day, haze, seconds, cave = false) => {
     dome.visible = !cave;
     uniforms.sunDir.value.copy(direction).normalize();

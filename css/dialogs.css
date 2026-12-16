@@ -1,0 +1,79 @@
+.panel:is([data-menu=guide], [data-menu=pause], [data-menu=saves], [data-menu=settings], [data-menu=confirm-new]) {
+  background: #02121b77;
+  backdrop-filter: blur(12px);
+}
+.panel:is([data-menu=guide], [data-menu=pause], [data-menu=saves], [data-menu=settings], [data-menu=confirm-new]) .card {
+  width: min(610px, 94vw);
+  border-color: #d2eafa29;
+  border-radius: 15px;
+  background: linear-gradient(130deg, #193037fa, #0b1c26fc);
+  color: #fff9e8;
+  scrollbar-width: thin;
+  scrollbar-color: #8a9ea2 transparent;
+}
+.panel:is([data-menu=guide], [data-menu=pause], [data-menu=saves], [data-menu=settings], [data-menu=confirm-new]) h1 {
+  margin: 14px 0;
+  font-size: clamp(28px,3vw,36px);
+  letter-spacing: -.035em;
+}
+.panel[data-menu=guide] .card { width: min(700px,94vw) }
+.panel[data-menu=pause] .card { width: min(480px,94vw) }
+.panel[data-menu=settings] .setting { margin: 15px 0 }
+.card .back-link { font-weight: 750 }
+.card .back-link:hover, .card summary:hover { color: white }
+.card summary { cursor: pointer; color: #ffbe65; font-size: 14px; font-weight: 750 }
+.card details { border-block: 1px solid #fff2; padding: 15px 0 }
+.card .backup { margin-top: 20px; padding-bottom: 0; border-bottom: 0 }
+.card .bindings .btn { display: flex; align-items: center; justify-content: space-between; margin: 0; gap: 9px }
+.card .bindings .btn[aria-pressed=true] { box-shadow: inset 0 0 0 2px #ffba60 }
+.bindings kbd { color: #ffbe65; font-family: inherit }
+.bindings .btn:hover kbd { color: inherit }
+.card .bindings[open] summary { margin-bottom: 6px }
+.card .btn svg, .save-slot svg { width: 19px; height: 19px }
+.card .dialog-actions, .pause-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 21px }
+.card .pause-actions { margin-bottom: 24px }
+.card :is(.dialog-actions, .pause-actions) .btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 0;
+  font-size: 14px;
+  min-height: 48px;
+}
+.card :is(.pause-actions, .dialog-actions, .bindings, .backup, .save-slot) .btn:not([data-action=resume]):not(:hover),
+.panel[data-menu=confirm-new] .card [data-action=saves]:not(:hover) {
+  color: #fff8e8;
+  background: #ffffff0a;
+  border: 1px solid #ffffff24;
+}
+.save-slot {
+  background: #f0fff807;
+  border: 1px solid #f0fff818;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  font-size: 14px;
+  font-weight: 700;
+  padding: 12px 14px;
+  margin-top: 9px;
+  min-height: 70px;
+  border-radius: 8px;
+}
+.save-slot:has(strong) { background: #ffae3a09; border-color: #ffb34e75 }
+.save-slot svg, .save-slot strong { color: #ffbb65 }
+.save-slot > div { flex: 1 }
+.save-slot small { display: block; font-weight: 500; color: #c6d1d4; margin-top: 3px }
+.save-slot strong { font-size: 13px; margin-right: 9px }
+.card .save-slot .btn { padding: 9px 14px; margin: 0 }
+.card .import-save { position: relative; overflow: hidden; vertical-align: middle }
+.card .import-save input { position: absolute; inset: 0; margin: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer }
+.card .import-save:focus-within { outline: 2px solid #ffba60 }
+.card .import-save:hover { background: #ffba60 }
+@media(max-width: 600px) {
+  .save-slot { gap: 9px; padding: 12px; font-size: 13px }
+  .save-slot svg { display: none }
+  .card .bindings .btn { flex-direction: column; font-size: 11px; padding: 8px 0 }
+  .card :is(.dialog-actions, .pause-actions) .btn { font-size: 12px; padding-inline: 6px; gap: 6px }
+  .card .btn svg { width: 15px }
+}

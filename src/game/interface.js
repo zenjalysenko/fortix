@@ -1,4 +1,16 @@
 const paths = {
+  pause: '<path d="M8 5v14m8-14v14" stroke-width="4"/>',
+  bag: '<path d="M9 5V4a3 3 0 0 1 6 0v1M8 5h8q4 0 4 5v11H4V10q0-5 4-5Zm0 16v-8h8v8m-8-5h8"/>',
+  house: '<path d="M2 11 12 2l10 9m-17-2v12h14V9m-9 12v-8h4v8"/>',
+  jump: '<path d="M4 20h16m-8-4V3m-6 6 6-6 6 6"/>',
+  interact: '<path d="M9 12V4a1.6 1.6 0 0 1 3.2 0v6-2a1.6 1.6 0 0 1 3.2 0v3-1a1.6 1.6 0 0 1 3.2 0v2a1.6 1.6 0 0 1 3.2 0v3q0 7-7 7H12q-3 0-5-3l-4-6q-1-3 2-2l4 4z"/>',
+  turn: '<path d="M20 11a8 8 0 1 1-3-5l3 3V3m0 6h-6"/>',
+  folder: '<path d="M2 18V6q0-2 2-2h5l3 3h8q2 0 2 2v9q0 2-2 2H4q-2 0-2-2Zm0-8h20"/>',
+  pin: '<path d="M20 10q0 5-8 12Q4 15 4 10a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="2.8"/>',
+  mouse: '<rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 7v3"/>',
+  menu: '<path d="M3 5h18M3 12h18M3 19h18"/>',
+  close: '<path d="M4 4l16 16M4 20 20 4"/>',
+  paw: '<ellipse cx="5" cy="10" rx="1.7" ry="2.4"/><ellipse cx="9.5" cy="5" rx="1.7" ry="2.5"/><ellipse cx="15" cy="5" rx="1.7" ry="2.5"/><ellipse cx="19.5" cy="10" rx="1.7" ry="2.4"/><path d="M5 18c0-2 4-7 7-7s7 5 7 7c0 5-4 2-7 2s-7 3-7-2Z"/>',
   play: '<path d="M5 3.8q0-1.8 1.6-1L21 11.1q1.4.9 0 1.8L6.6 21.2Q5 22 5 20.2z" fill="currentColor" stroke="none"/>',
   plus: '<path d="M5 12h14M12 5v14"/>',
   arrow: '<path d="M3 12h17m-7-7 7 7-7 7"/>',
@@ -25,47 +37,4 @@ const paths = {
 
 export function icon(name) {
   return `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">${paths[name]}</svg>`;
-}
-
-const crest = `<svg class="crest" viewBox="0 0 236 74" fill="currentColor" aria-hidden="true">
-  <circle cx="119" cy="37" r="32" fill="#ffb048"/>
-  <path fill="#102327" d="m55 61 36-34 9 9 18-24 24 30 7-10 33 31-59 2z"/>
-  <path d="M18 66 68 54l23-23 10 10 17-25 23 32 9-12 22 20 45 10H18Zm53-9 21-10-1-10zm22 0 19-13 5-15 2 15 21 13-22-35zm48-2 9-9 10 7-10-12z" fill-rule="evenodd"/>
-  <g id="fir"><path d="m36 68 12-15-7 2 9-13-5 2 9-17 9 17-5-2 9 13-7-2 11 15z"/><path d="m7 68 10-10-4 1 7-8-4 2 8-13 7 13-4-2 6 8-4-1 9 10z"/></g>
-  <use href="#fir" transform="translate(236 0) scale(-1 1)"/>
-  <path d="M1 69q118-14 234 0H1ZM63 13q5-2 10 3 5-6 12-5-8 2-12 9-4-6-10-7Zm95-4q4 0 8 3 5-4 10-3-6 2-10 7-3-5-8-7Z"/>
-</svg>`;
-
-export function titleMenu(saved, volume) {
-  const entry = (id, glyph, text) => `<button class="title-action" data-action="${id}">${icon(glyph)}<span>${text}</span>${id === 'resume' ? icon('arrow') : ''}</button>`;
-  return `<div class="title-screen">
-    <header>${crest}<h1>FORTINEX</h1><div class="subtitle">Остров выживания</div></header>
-    <nav aria-label="Главное меню">
-      ${entry('resume', 'play', saved ? 'Продолжить' : 'Начать игру')}
-      ${entry('saves','map','Мои острова')}
-      ${entry('settings','settings','Настройки')}
-      ${entry('guide','guide','Как играть')}
-    </nav>
-  </div>
-  <div class="utility">
-    <button data-action="mute" aria-label="Звук" aria-pressed="${!!volume}" title="Звук">${icon(volume ? 'sound' : 'mute')}</button>
-    ${document.fullscreenEnabled ? `<button data-action="fullscreen" aria-label="Полный экран" title="Полный экран">${icon(document.fullscreenElement ? 'exit' : 'full')}</button>` : ''}
-  </div>
-  <div class="title-keys"><kbd>↑</kbd><kbd>↓</kbd> Выбор <kbd>Enter</kbd> Подтвердить</div>
-  <div class="version">v1.0.0</div>`;
-}
-
-export function guideMenu(bindings, keyName) {
-  const row = (action, label) => `<div><kbd>${keyName(bindings[action])}</kbd>${label}</div>`;
-  return `<h1>Как играть</h1>
-    <p>Соберите дерево и камень, сделайте топор и постройте убежище до наступления ночи. У костра можно приготовить еду и очистить воду. Загляните на карту, чтобы найти руины и пещеру.</p>
-    <h2>Управление</h2><div class="guide">
-    <div><kbd>${['forward','left','back','right'].map(a => keyName(bindings[a])).join(' ')}</kbd>Движение</div>
-    ${row('sprint','Бег')}${row('jump','Прыжок · дважды в воздухе')}
-    <div><kbd>ЛКМ</kbd>Добыча, атака, установка</div><div><kbd>ПКМ</kbd>Вид от первого лица</div>
-    ${row('interact','Взаимодействие')}${row('craft','Крафт')}${row('inventory','Инвентарь')}
-    ${row('build','Постройки')}${row('rotate','Поворот')}${row('dismantle','Разбор')}
-    ${row('map','Карта')}${row('marker','Метка')}${row('torch','Факел')}${row('cycle','Смена оружия')}
-    <div><kbd>1–8</kbd>Быстрый выбор</div>${row('use','Использовать')}${row('pause','Пауза')}</div>
-    <p>Колесо мыши меняет расстояние до героя. Клавиши можно изменить в настройках.</p>`;
 }

@@ -1,15 +1,15 @@
 // Shared gameplay rules; no renderer or browser storage dependencies.
 export const islands = [
-  { id: 'swamp', name: 'Топяной остров', x: -440, z: 0, radius: 65, color: '#435e38', resource: 'herbs', hazard: 'Ядовитые испарения: расход воды', reward: 4 },
-  { id: 'snow', name: 'Снежные горы', x: 0, z: -440, radius: 65, color: '#dce9ee', resource: 'crystal', hazard: 'Мороз: держите факел или ищите костёр', reward: 3 },
-  { id: 'volcano', name: 'Вулканический остров', x: 440, z: 0, radius: 65, color: '#57433f', resource: 'sulfur', hazard: 'Жара: расход воды; центр кратера обжигает', reward: 4 },
+  { id: 'swamp', name: 'Туманні плавні', x: -440, z: 0, radius: 65, color: '#435e38', resource: 'herbs', hazard: 'Отруйні випари посилюють спрагу', reward: 4 },
+  { id: 'snow', name: 'Крижані вершини', x: 0, z: -440, radius: 65, color: '#dce9ee', resource: 'crystal', hazard: 'Мороз. Тримай смолоскип або шукай багаття', reward: 3 },
+  { id: 'volcano', name: 'Вогняний кратер', x: 440, z: 0, radius: 65, color: '#57433f', resource: 'sulfur', hazard: 'Спека посилює спрагу. Центр кратера обпікає', reward: 4 },
 ];
 export const expansionBuildings = ['workbench', 'furnace', 'stoneWall', 'metalWall', 'reinforcedDoor', 'spikes', 'bearTrap', 'tripwire', 'rainCollector'];
 export const expansionLabels = {
-  ingot: 'Металлический слиток', crystal: 'Горный кристалл', sulfur: 'Сера', herbs: 'Лечебные травы',
-  workbench: 'Верстак', furnace: 'Плавильня', stoneWall: 'Каменная стена', metalWall: 'Металлическая стена', reinforcedDoor: 'Укреплённая дверь',
-  spikes: 'Колья', bearTrap: 'Капкан', tripwire: 'Растяжка', boat: 'Лодка', rainCollector: 'Сборщик дождя',
-  fertilizer: 'Удобрение', carrotSeeds: 'Семена моркови', cornSeeds: 'Семена кукурузы', carrot: 'Морковь', corn: 'Кукуруза',
+  ingot: 'Металевий зливок', crystal: 'Гірський кристал', sulfur: 'Сірка', herbs: 'Лікарські трави',
+  workbench: 'Верстак', furnace: 'Плавильня', stoneWall: 'Кам’яна стіна', metalWall: 'Металева стіна', reinforcedDoor: 'Зміцнені двері',
+  spikes: 'Палі', bearTrap: 'Капкан', tripwire: 'Розтяжка', boat: 'Човен', rainCollector: 'Збирач дощу',
+  fertilizer: 'Добриво', carrotSeeds: 'Насіння моркви', cornSeeds: 'Насіння кукурудзи', carrot: 'Морква', corn: 'Кукурудза',
 };
 export const expansionRecipes = {
   workbench: { cost: { wood: 10, stone: 4 } }, furnace: { cost: { stone: 12, wood: 4 } },
@@ -24,14 +24,14 @@ export const expansionRecipes = {
   rainCollector: { cost: { wood: 6, leather: 2 } }, fertilizer: { cost: { berries: 2, herbs: 1 }, amount: 2 },
   carrotSeeds: { cost: { berries: 2 }, amount: 3 }, cornSeeds: { cost: { berries: 3 }, amount: 3 },
 };
-export const skillNames = { mining: 'Добыча', building: 'Строительство', hunting: 'Охота', farming: 'Земледелие' };
+export const skillNames = { mining: 'Видобуток', building: 'Будівництво', hunting: 'Полювання', farming: 'Рільництво' };
 export const crops = {
-  vegetables: { name: 'Овощи', seed: 'seeds', duration: 120, yield: 3, food: 28 },
-  carrot: { name: 'Морковь', seed: 'carrotSeeds', duration: 90, yield: 4, food: 20 },
-  corn: { name: 'Кукуруза', seed: 'cornSeeds', duration: 180, yield: 5, food: 35 },
+  vegetables: { name: 'Овочі', seed: 'seeds', duration: 120, yield: 3, food: 28 },
+  carrot: { name: 'Морква', seed: 'carrotSeeds', duration: 90, yield: 4, food: 20 },
+  corn: { name: 'Кукурудза', seed: 'cornSeeds', duration: 180, yield: 5, food: 35 },
 };
 export const resources = ['wood', 'stone', 'ore', 'scrap', 'leather', 'ingot', 'crystal', 'sulfur', 'herbs'];
-export const difficultyNames = { peaceful: 'Спокойное строительство', normal: 'Обычное выживание', hardcore: 'Хардкор' };
+export const difficultyNames = { peaceful: 'Мирне будівництво', normal: 'Звичайне виживання', hardcore: 'Хардкор' };
 export const difficultyRules = {
   peaceful: { damage: 0, needs: .25, yield: 2 }, normal: { damage: 1, needs: 1, yield: 1 }, hardcore: { damage: 1.65, needs: 1.6, yield: 1 },
 };
@@ -68,13 +68,13 @@ export function missingMaterials(state, recipe, count = 1) {
 }
 export function enqueueCraft(state, key, count, recipes, context) {
   const r = Object.hasOwn(recipes, key) ? recipes[key] : null;
-  if (!r || ![1, 5, 10].includes(count)) return 'Неверный рецепт или количество';
-  if (r.unique && (count !== 1 || state[key] || state.craftQueue.some(q => q.key === key))) return 'Уже изготовлено или стоит в очереди';
-  if (state.craftQueue.length + count > 20) return 'Очередь вмещает 20 предметов';
-  if (r.requires && !state[r.requires]) return 'Сначала изготовьте базовый инструмент';
-  if (r.station && !context[r.station]) return `Нужна станция: ${expansionLabels[r.station]}`;
-  if (r.fire && !context.fire) return 'Подойдите к костру';
-  if (missingMaterials(state, r, count).length) return 'Недостаточно материалов';
+  if (!r || ![1, 5, 10].includes(count)) return 'Хибний рецепт або кількість';
+  if (r.unique && (count !== 1 || state[key] || state.craftQueue.some(q => q.key === key))) return 'Уже виготовлено або стоїть у черзі';
+  if (state.craftQueue.length + count > 20) return 'Черга вміщує 20 предметів';
+  if (r.requires && !state[r.requires]) return 'Спершу виготов базовий інструмент';
+  if (r.station && !context[r.station]) return `Потрібна станція: ${expansionLabels[r.station]}`;
+  if (r.fire && !context.fire) return 'Підійди до багаття';
+  if (missingMaterials(state, r, count).length) return 'Недостатньо матеріалів';
   for (const [k, n] of Object.entries(r.cost)) state[k] -= n * count;
   for (let i = 0; i < count; i++) state.craftQueue.push({ key, remaining: (r.duration || 3) / (1 + level(state, 'building') * .1) });
   return '';
@@ -100,15 +100,15 @@ export function tickCraft(state, dt, recipes, context) {
 export function wearTool(state, key) {
   if (key === 'hands') return '';
   const hp = state.durability[key] ?? 100;
-  if (hp <= 0) return 'Инструмент сломан. Почините его у верстака в инвентаре';
+  if (hp <= 0) return 'Інструмент зламано. Підійди до верстака й полагодь його через інвентар';
   state.durability[key] = Math.max(0, hp - 1);
-  return hp > 20 && hp - 1 <= 20 ? 'Осталось 20% прочности — скоро потребуется ремонт' : '';
+  return hp > 20 && hp - 1 <= 20 ? 'Залишилося 20% міцності, невдовзі знадобиться ремонт' : '';
 }
 export function repairTool(state, key, nearWorkbench) {
-  if (!state[key] || !nearWorkbench) return 'Для ремонта подойдите к верстаку';
-  if ((state.durability[key] ?? 100) >= 100) return 'Ремонт не требуется';
-  if (state.wood < 2 || state.ore < 1) return 'Для ремонта нужны 2 дерева и 1 руда';
-  state.wood -= 2; state.ore--; state.durability[key] = 100; return 'Снаряжение отремонтировано';
+  if (!state[key] || !nearWorkbench) return 'Для ремонту підійди до верстака';
+  if ((state.durability[key] ?? 100) >= 100) return 'Ремонт не потрібен';
+  if (state.wood < 2 || state.ore < 1) return 'Для ремонту потрібно 2 одиниці деревини й 1 руди';
+  state.wood -= 2; state.ore--; state.durability[key] = 100; return 'Спорядження відремонтовано';
 }
 export function transferResources(state, chest) {
   for (const k of resources) { chest.items[k] = (chest.items[k] || 0) + state[k]; state[k] = 0; }
@@ -119,58 +119,58 @@ export function flaskSpace(state) {
 }
 export function plantCrop(state, plot, crop) {
   const spec = crops[crop];
-  if (!spec || plot.planted) return 'Грядка уже занята';
-  if (!state[spec.seed]) return 'Нет семян';
+  if (!spec || plot.planted) return 'Грядка вже зайнята';
+  if (!state[spec.seed]) return 'Немає насіння';
   state[spec.seed]--; Object.assign(plot, { planted: true, crop, growth: 0, moisture: 0, fertilized: false });
-  return 'Посажено. Полейте грядку или дождитесь дождя';
+  return 'Посаджено. Полий грядку або дочекайся дощу';
 }
 export function harvestCrop(state, plot) {
   const crop = crops[plot.crop] ? plot.crop : 'vegetables', spec = crops[crop];
-  if (!plot.planted || plot.growth < spec.duration) return 'Урожай ещё не созрел';
+  if (!plot.planted || plot.growth < spec.duration) return 'Урожай ще не дозрів';
   const amount = spec.yield + Math.floor(level(state, 'farming') / 2) + (plot.fertilized ? 2 : 0);
   state[crop] += amount; state[spec.seed] += 2; plot.planted = false; plot.growth = 0; plot.fertilized = false;
-  gainSkill(state, 'farming', 4); return `Урожай: ${spec.name} ×${amount}, семена ×2`;
+  gainSkill(state, 'farming', 4); return `Урожай: ${spec.name} ×${amount}, насіння ×2`;
 }
 export function fertilize(state, plot) {
-  if (!plot.planted || plot.fertilized || !state.fertilizer) return 'Нужны посевы без удобрения и удобрение';
-  state.fertilizer--; plot.fertilized = true; return 'Грядка удобрена: рост быстрее, урожай +2';
+  if (!plot.planted || plot.fertilized || !state.fertilizer) return 'Потрібні неудобрені посіви й добриво';
+  state.fertilizer--; plot.fertilized = true; return 'Грядка удобрена · ріст пришвидшився, урожай +2';
 }
 export function trade(state, offer) {
   const offers = { ore: ['wood', 5, 'ore', 2], herbs: ['stone', 4, 'herbs', 2], crystal: ['ingot', 2, 'crystal', 1] };
-  const r = offers[offer]; if (!r || state[r[0]] < r[1]) return 'Недостаточно ресурсов для обмена';
-  state[r[0]] -= r[1]; state[r[2]] += r[3]; return 'Обмен завершён';
+  const r = offers[offer]; if (!r || state[r[0]] < r[1]) return 'Недостатньо ресурсів для обміну';
+  state[r[0]] -= r[1]; state[r[2]] += r[3]; return 'Обмін завершено';
 }
 export function npcTask(state) {
-  if (state.npcQuest) return 'Спасибо! Задание уже выполнено';
-  if (state.wood < 15) return 'Принесите 15 дерева для ремонта лагеря. Награда: 4 слитка';
-  state.wood -= 15; state.ingot += 4; state.npcQuest = true; return 'Лагерь восстановлен! Получено 4 слитка';
+  if (state.npcQuest) return 'Дякую! Завдання вже виконано';
+  if (state.wood < 15) return 'Принеси 15 одиниць деревини для ремонту табору й отримай 4 зливки';
+  state.wood -= 15; state.ingot += 4; state.npcQuest = true; return 'Табір відновлено! Отримано 4 зливки';
 }
 export function npcFoodTask(state) {
-  if (state.npcFoodQuest) return 'Поставка еды уже завершена';
-  if (state.carrot < 6 || state.corn < 3) return 'Принесите 6 моркови и 3 кукурузы. Награда: 3 кристалла';
+  if (state.npcFoodQuest) return 'Постачання їжі вже завершено';
+  if (state.carrot < 6 || state.corn < 3) return 'Принеси 6 морквин і 3 качани кукурудзи й отримай 3 кристали';
   state.carrot -= 6; state.corn -= 3; state.crystal += 3; state.npcFoodQuest = true;
-  return 'Выжившие накормлены! Получено 3 кристалла';
+  return 'Уцілілих нагодовано! Отримано 3 кристали';
 }
 export const structureUpgrades = { wall: 'stoneWall', stoneWall: 'metalWall', door: 'reinforcedDoor' };
 export function upgradeStructure(state, building, nearWorkbench) {
   const next = structureUpgrades[building.type], recipe = expansionRecipes[next];
-  if (!recipe) return 'Постройка уже максимально улучшена';
-  if (recipe.station && !nearWorkbench) return 'Поставьте верстак рядом с постройкой';
-  if (missingMaterials(state, recipe).length) return 'Недостаточно материалов для улучшения';
+  if (!recipe) return 'Споруду вже поліпшено до межі';
+  if (recipe.station && !nearWorkbench) return 'Постав верстак поряд зі спорудою';
+  if (missingMaterials(state, recipe).length) return 'Недостатньо матеріалів для поліпшення';
   for (const [key, n] of Object.entries(recipe.cost)) state[key] -= n;
   building.type = next; building.hp = maxStructureHp(next); gainSkill(state, 'building', 3);
-  return `Улучшено: ${expansionLabels[next]}`;
+  return `Поліпшено: ${expansionLabels[next]}`;
 }
 export function hireHelper(state) {
-  if (state.helper) return 'Помощник уже нанят';
-  if (state.leather < 3) return 'Помощнику нужны 3 шкуры';
-  state.leather -= 3; state.helper = true; return 'Помощник нанят: каждые 60 секунд приносит дерево и чинит базу';
+  if (state.helper) return 'Помічника вже найнято';
+  if (state.leather < 3) return 'Помічнику потрібно 3 шкури';
+  state.leather -= 3; state.helper = true; return 'Помічника найнято. Щохвилини він приносить деревину й ремонтує базу';
 }
 export function collectIsland(state, id) {
   const i = islands.find(i => i.id === id);
-  if (!i || state.islandHarvest[id] > 0) return 'Месторождение восстанавливается';
+  if (!i || state.islandHarvest[id] > 0) return 'Родовище відновлюється';
   state[i.resource] += i.reward; state.islandHarvest[id] = 180; gainSkill(state, 'mining', 3);
-  return `Добыто: ${expansionLabels[i.resource]} ×${i.reward}`;
+  return `Здобуто: ${expansionLabels[i.resource]} ×${i.reward}`;
 }
 export function tickExpansion(state, dt, player, raining, random = Math.random) {
   for (const i of islands) state.islandHarvest[i.id] = Math.max(0, (state.islandHarvest[i.id] || 0) - dt);
@@ -197,15 +197,15 @@ export function tickExpansion(state, dt, player, raining, random = Math.random) 
   const x = type === 'cargo' ? Math.cos(angle) * 276 : 30 + Math.cos(angle) * 18;
   const z = type === 'cargo' ? Math.sin(angle) * 276 : 10 + Math.sin(angle) * 18;
   state.event = { type, x, z, remaining: 180 }; state.eventTimer = 180 + random() * 60;
-  return `Событие: ${eventNames[type]}. Место отмечено на карте на 3 минуты`;
+  return `Подія: ${eventNames[type]}. Місце позначено на мапі на 3 хвилини`;
 }
-export const eventNames = { cargo: 'Груз на берегу', distress: 'Сигнал бедствия', trader: 'Странствующий торговец' };
+export const eventNames = { cargo: 'Вантаж на березі', distress: 'Сигнал лиха', trader: 'Мандрівний торговець' };
 export function resolveEvent(state) {
   const type = state.event?.type;
   if (type === 'cargo') { state.scrap += 5; state.ingot += 2; }
   else if (type === 'distress') { state.medkit++; state.herbs += 3; gainSkill(state, 'hunting', 3); }
   else return '';
-  state.event = null; return type === 'cargo' ? 'Груз найден: 5 лома и 2 слитка' : 'Вы помогли выжившему: аптечка и 3 травы';
+  state.event = null; return type === 'cargo' ? 'Знайдено вантаж · 5 одиниць брухту й 2 зливки' : 'Уцілілого врятовано · аптечка й 3 трави';
 }
 export function maxStructureHp(type) {
   return { floor: 35, wall: 30, door: 25, roof: 30, chest: 30, bed: 25, campfire: 25, garden: 20,

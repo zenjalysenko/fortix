@@ -1,14 +1,27 @@
 <!doctype html>
-<html lang="ru">
+<html lang="uk">
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="theme-color" content="#101b24">
     <link rel="icon" href="/assets/fortinex.svg" type="image/svg+xml">
-    <title>FORTINEX — остров выживания</title>
+    <meta name="description" content="FORTINEX — 3D-гра на виживання в браузері. Досліджуй острови, збудуй табір і віднови радіозв’язок.">
+    <title>FORTINEX — Виживання у відкритому світі</title>
+    <style>
+      body { margin: 0; background: #081b24 }
+      .loading { display: grid; place-content: center; justify-items: center; gap: 14px; min-height: 100dvh; color: #fff4df; font: 14px system-ui, sans-serif }
+      .loading strong { font-size: 24px; letter-spacing: .08em }
+    </style>
   </head>
   <body>
-    <div id="game"></div>
+    <div id="game">
+      <div class="loading" role="status">
+        <img src="/assets/fortinex.svg" width="56" height="56" alt="">
+        <strong>FORTINEX</strong>
+        <span>Завантаження островів…</span>
+        <noscript>Для запуску гри увімкни JavaScript.</noscript>
+      </div>
+    </div>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

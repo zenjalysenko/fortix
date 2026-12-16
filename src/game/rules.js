@@ -3,19 +3,19 @@ import { loadBindings } from './controls.js';
 import { caveWalkable } from './adventure.js';
 export const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
 export const labels = { ...expansionLabels,
-  rod: 'Удочка', bait: 'Наживка', rawFish: 'Сырая рыба', cookedFish: 'Жареная рыба',
-  garden: 'Грядка', seeds: 'Семена', vegetables: 'Овощи', artifact: 'Артефакт',
-  circuit: 'Плата радио', antenna: 'Антенна', battery: 'Аккумулятор',
-  wood: 'Дерево', stone: 'Камень', ore: 'Руда', scrap: 'Металлолом', leather: 'Шкура',
-  berries: 'Ягоды', meat: 'Сырое мясо', cookedMeat: 'Жареное мясо', cannedFood: 'Консервы',
-  dirtyWater: 'Грязная вода', cleanWater: 'Чистая вода',
+  rod: 'Вудка', bait: 'Наживка', rawFish: 'Сира риба', cookedFish: 'Смажена риба',
+  garden: 'Грядка', seeds: 'Насіння', vegetables: 'Овочі', artifact: 'Артефакт',
+  circuit: 'Плата радіо', antenna: 'Антена', battery: 'Акумулятор',
+  wood: 'Деревина', stone: 'Камінь', ore: 'Руда', scrap: 'Металобрухт', leather: 'Шкура',
+  berries: 'Ягоди', meat: 'Сире м’ясо', cookedMeat: 'Смажене м’ясо', cannedFood: 'Консерви',
+  dirtyWater: 'Брудна вода', cleanWater: 'Чиста вода',
   bandage: 'Бинт', medkit: 'Аптечка',
-  axe: 'Топор', pickaxe: 'Кирка', ironAxe: 'Железный топор (улучшение)', ironPickaxe: 'Железная кирка (улучшение)', spear: 'Копьё', crystalAxe: 'Кристальный топор',
-  bow: 'Лук', arrows: 'Стрелы',
-  pistol: 'Пистолет', shotgun: 'Дробовик', rifle: 'Штурмовая винтовка', bullets: 'Патроны',
-  armor: 'Броня', heavyArmor: 'Тяжёлая броня', exoArmor: 'Экзо-броня',
-  torch: 'Факел', flask: 'Фляга',
-  wall: 'Стена', floor: 'Пол', door: 'Дверь', roof: 'Крыша', chest: 'Сундук', bed: 'Кровать', campfire: 'Костёр',
+  axe: 'Сокира', pickaxe: 'Кайло', ironAxe: 'Залізна сокира (поліпшення)', ironPickaxe: 'Залізне кайло (поліпшення)', spear: 'Спис', crystalAxe: 'Кришталева сокира',
+  bow: 'Лук', arrows: 'Стріли',
+  pistol: 'Пістолет', shotgun: 'Дробовик', rifle: 'Штурмова гвинтівка', bullets: 'Набої',
+  armor: 'Броня', heavyArmor: 'Важка броня', exoArmor: 'Екзоброня',
+  torch: 'Смолоскип', flask: 'Фляга',
+  wall: 'Стіна', floor: 'Підлога', door: 'Двері', roof: 'Дах', chest: 'Скриня', bed: 'Ліжко', campfire: 'Багаття',
 };
 export const weaponKeys = ['axe', 'pickaxe', 'spear', 'crystalAxe', 'bow', 'pistol', 'shotgun', 'rifle'];
 export const buildingTypes = [...expansionBuildings, 'floor', 'wall', 'door', 'roof', 'chest', 'bed', 'campfire', 'garden'];
@@ -63,18 +63,18 @@ export function createState() {
     gatheredWood: 0, gatheredStone: 0, nightDay: 0, caveExplored: false,
     fishing: 0, ruinsExplored: false, golemDefeated: false, signalSent: false, rescued: false, escaped: false, rescueTimer: 0,
     spawn: null, markers: [], structures: [], harvested: [], enemyState: [], seed: 1, grove: true,
-    settings: { volume: .35, sensitivity: 1, quality: 'medium', language: 'ru', bindings: loadBindings() } };
+    settings: { volume: .35, sensitivity: 1, quality: 'medium', language: 'uk', bindings: loadBindings() } };
 }
 
 export function craftReason(state, key, nearFire = false, context = {}) {
   const r = recipes[key];
-  if (!r) return 'Неизвестный рецепт';
-  if (r.unique && state[key]) return 'Уже изготовлено';
-  if (r.requires && !state[r.requires]) return `Сначала: ${labels[r.requires]}`;
-  if (r.station && !context[r.station]) return `Нужна станция: ${labels[r.station]}`;
-  if (state.craftQueue.some(q => q.key === key) && r.unique) return 'Уже стоит в очереди';
-  if (r.fire && !nearFire) return 'Подойдите к костру';
-  if (Object.entries(r.cost).some(([item, count]) => state[item] < count)) return 'Недостаточно материалов';
+  if (!r) return 'Невідомий рецепт';
+  if (r.unique && state[key]) return 'Уже виготовлено';
+  if (r.requires && !state[r.requires]) return `Спершу: ${labels[r.requires]}`;
+  if (r.station && !context[r.station]) return `Потрібна станція: ${labels[r.station]}`;
+  if (state.craftQueue.some(q => q.key === key) && r.unique) return 'Уже стоїть у черзі';
+  if (r.fire && !nearFire) return 'Підійди до багаття';
+  if (Object.entries(r.cost).some(([item, count]) => state[item] < count)) return 'Недостатньо матеріалів';
   return '';
 }
 
@@ -87,64 +87,64 @@ export function craftItem(state, key, nearFire, context = {}) {
 }
 
 export function useItem(state, key) {
-  if (!state[key]) return 'Предмета нет — изготовьте или найдите его';
+  if (!state[key]) return 'Предмета немає. Виготов або знайди його';
   if (['berries', 'cookedMeat', 'cookedFish', 'vegetables', 'carrot', 'corn', 'cannedFood'].includes(key)) {
-    if (state.food >= 100) return 'Вы уже сыты';
+    if (state.food >= 100) return 'Ти вже ситий';
     state[key]--;
     state.food = clamp(state.food + ({ berries: 22, cookedMeat: 48, cookedFish: 40, vegetables: 28, cannedFood: 60, carrot: 20, corn: 35 }[key]), 0, 100);
     if (key === 'berries') state.water = clamp(state.water + 7, 0, 100);
     if (key === 'cannedFood') state.water = clamp(state.water + 15, 0, 100);
     if (state.bleeding > 0) state.bleeding = Math.max(0, state.bleeding - 4);
-    return `Использовано: ${labels[key]}`;
+    return `Використано: ${labels[key]}`;
   }
   if (key === 'bandage') {
-    if (state.hp >= 100 && state.bleeding <= 0) return 'Вы не ранены';
+    if (state.hp >= 100 && state.bleeding <= 0) return 'У тебе немає поранень';
     state.bandage--;
     state.bleeding = 0;
     state.hp = clamp(state.hp + 20, 0, 100);
-    return 'Бинт применён: кровотечение остановлено (+20 HP)';
+    return 'Бинт використано. Кровотечу зупинено (+20 HP)';
   }
   if (key === 'medkit') {
-    if (state.hp >= 100 && state.bleeding <= 0 && state.sick <= 0) return 'Вы полностью здоровы';
+    if (state.hp >= 100 && state.bleeding <= 0 && state.sick <= 0) return 'Твоє здоров’я в нормі';
     state.medkit--;
     state.bleeding = 0; state.sick = 0;
     state.hp = clamp(state.hp + 60, 0, 100);
-    return 'Аптечка использована: травмы и болезни вылечены (+60 HP)';
+    return 'Аптечку використано. Травми й хвороби вилікувано (+60 HP)';
   }
   if (key === 'cleanWater') {
-    if (state.water >= 100) return 'Вы не чувствуете жажды';
+    if (state.water >= 100) return 'Ти не відчуваєш спраги';
     state.cleanWater--; state.water = clamp(state.water + 45, 0, 100);
     state.stamina = clamp(state.stamina + 25, 0, 100);
-    return 'Вы выпили чистую воду · Выносливость восстановлена';
+    return 'Ти випив чистої води · витривалість відновлено';
   }
   if (key === 'dirtyWater') {
     state.dirtyWater--;
     state.water = clamp(state.water + 25, 0, 100);
     if (Math.random() < 0.5) {
       state.sick = 14;
-      return 'Вы выпили сырую воду и почувствовали тошноту!';
+      return 'Від сирої води тебе нудить!';
     }
-    return 'Вы выпили сырую воду';
+    return 'Ти випив сирої води';
   }
-  if (key === 'torch') { state.torchOn = !state.torchOn; return state.torchOn ? 'Факел зажжён (согревает)' : 'Факел потушен'; }
+  if (key === 'torch') { state.torchOn = !state.torchOn; return state.torchOn ? 'Смолоскип запалено (зігріває)' : 'Смолоскип загашено'; }
   if (weaponKeys.includes(key)) {
-    if (state.equipped === key) { state.equipped = 'hands'; return 'Оружие убрано · Руки'; }
+    if (state.equipped === key) { state.equipped = 'hands'; return 'Зброю сховано · Руки'; }
     state.equipped = key;
-    return `Экипировано: ${labels[key]}`;
+    return `Споряджено: ${labels[key]}`;
   }
-  return 'Этот предмет используется через меню';
+  return 'Цей предмет використовується через меню';
 }
 
 export const quests = [
-  'Соберите 3 дерева и 2 камня', 'Изготовьте топор в меню Q',
-  'Укрытие: пол, 3 стены, дверь и крыша', 'Переживите ночь: оставайтесь живы до рассвета',
-  'Войдите в пещеру и исследуйте её глубину', 'Исследуйте руины: найдите плату радио и записку',
-  'Найдите артефакт: северный проход пещеры, затем восток',
-  'Победите Древнего Голема, который просыпается ночью',
-  'Соберите детали радио: руины, затонувший корабль, заброшенный лагерь',
-  'Восстановите радиостанцию у начального лагеря и подайте сигнал',
-  'Дождитесь спасателей и вернитесь к радиостанции',
-  'Вы спасены! Можно продолжить свободное выживание',
+  'Збери деревину (3) та камінь (2)', 'Виготов сокиру в меню Q',
+  'Укриття · підлога, 3 стіни, двері й дах', 'Переживи ніч до світанку',
+  'Увійди до печери й досліди її глибини', 'Знайди в руїнах плату радіо й записку',
+  'Знайди артефакт у північному проході печери, далі на схід',
+  'Переможи стародавнього голема, який прокидається вночі',
+  'Збери деталі радіо в руїнах, на затонулому кораблі й у покинутому таборі',
+  'Віднови радіостанцію біля першого табору й подай сигнал',
+  'Дочекайся рятувальників і повернися до радіостанції',
+  'Тебе врятовано! Можеш продовжити вільну гру',
 ];
 export function advanceQuest(state) {
   const old = state.quest;

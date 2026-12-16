@@ -16,7 +16,7 @@ const roundTrip = (s, player = { x: 0, z: 0 }) => loadSave(JSON.stringify({ stat
 
 test('stations gate advanced recipes, queue pays once and refunds on cancellation', () => {
   const s = stocked(), ore = s.ore;
-  assert.match(enqueueCraft(s, 'ingot', 5, recipes, {}), /станция/);
+  assert.match(enqueueCraft(s, 'ingot', 5, recipes, {}), /станція/);
   assert.equal(s.ore, ore);
   assert.equal(enqueueCraft(s, 'ingot', 5, recipes, context), '');
   assert.equal(s.ore, ore - 10); assert.equal(s.craftQueue.length, 5);
@@ -26,7 +26,7 @@ test('stations gate advanced recipes, queue pays once and refunds on cancellatio
   assert.equal(cancelCraft(s, -1, recipes), false);
   s.axe = 0;
   assert.equal(enqueueCraft(s, 'axe', 1, recipes, context), '');
-  assert.match(enqueueCraft(s, 'axe', 1, recipes, context), /очереди/);
+  assert.match(enqueueCraft(s, 'axe', 1, recipes, context), /черзі/);
   assert.equal(craftItem(s, 'rifle', false), false);
   assert.equal(craftItem(s, 'rifle', false, context), true);
 });
@@ -36,8 +36,8 @@ test('queue survives reload, unique jobs remain unique, limits and invalid data 
   const restored = roundTrip(s).state;
   assert.equal(restored.craftQueue[0].remaining, 10);
   assert.equal(tickCraft(restored, 10, recipes, context), 'boat'); assert.equal(restored.boat, 1);
-  assert.match(enqueueCraft(restored, 'boat', 1, recipes, context), /изготовлено/);
-  assert.match(enqueueCraft(s, 'ingot', 999, recipes, context), /количество/);
+  assert.match(enqueueCraft(restored, 'boat', 1, recipes, context), /виготовлено/);
+  assert.match(enqueueCraft(s, 'ingot', 999, recipes, context), /кількість/);
   s.craftQueue = [{ key: '__proto__', remaining: 1 }, { key: 'toString' }, ...Array(30).fill({ key: 'boat', remaining: -8 })];
   s.skills.mining = 10000; s.difficulty = 'invalid'; s.durability.axe = -20;
   const clean = roundTrip(s).state;
@@ -56,19 +56,19 @@ test('loot acquired during a unique crafting job refunds the paid job after relo
 test('all three crops grow, use rain and fertilizer, grant seeds and farming experience', () => {
   for (const crop of ['vegetables', 'carrot', 'corn']) {
     const s = stocked(), p = { type: 'garden' }; s.structures = [p];
-    assert.match(plantCrop(s, p, crop), /Посажено/);
+    assert.match(plantCrop(s, p, crop), /Посаджено/);
     assert.match(fertilize(s, p), /удобрена/);
     updateAdventure(s, 180, false, true);
     const before = s[crop]; assert.match(harvestCrop(s, p), /Урожай/);
     assert.ok(s[crop] >= before + 5); assert.equal(p.planted, false); assert.equal(s.skills.farming, 4);
   }
   const s = stocked(); s.food = 10;
-  assert.match(useItem(s, 'corn'), /Использовано/); assert.equal(s.food, 45);
+  assert.match(useItem(s, 'corn'), /Використано/); assert.equal(s.food, 45);
 });
 
 test('rain collectors and helper update only through active simulation time', () => {
   const s = stocked(); s.structures = [{ type: 'rainCollector', hp: 10 }, { type: 'metalWall', hp: 100 }];
-  assert.match(hireHelper(s), /нанят/); const before = s.wood;
+  assert.match(hireHelper(s), /найнято/); const before = s.wood;
   tickExpansion(s, 60, { x: 0, z: 0 }, true, () => .1);
   assert.equal(s.wood, before + 2); assert.equal(s.structures[0].water, 6); assert.equal(s.structures[1].hp, 105);
   assert.equal(roundTrip(s).state.structures.length, 0); // Unpositioned input is not accepted as a building.
@@ -78,17 +78,17 @@ test('equipment breaks, repair needs a workbench and resources; skills are bound
   const s = stocked(); s.axe = 1; s.durability.axe = 21;
   assert.match(wearTool(s, 'axe'), /20%/);
   for (let n = 0; n < 20; n++) wearTool(s, 'axe');
-  assert.match(wearTool(s, 'axe'), /сломан/); assert.equal(s.durability.axe, 0);
-  assert.match(repairTool(s, 'axe', false), /верстаку/);
-  assert.match(repairTool(s, 'axe', true), /отремонтировано/); assert.equal(s.durability.axe, 100);
+  assert.match(wearTool(s, 'axe'), /зламано/); assert.equal(s.durability.axe, 0);
+  assert.match(repairTool(s, 'axe', false), /верстака/);
+  assert.match(repairTool(s, 'axe', true), /відремонтовано/); assert.equal(s.durability.axe, 100);
   gainSkill(s, 'mining', 200); assert.equal(level(s, 'mining'), 5);
   assert.equal(roundTrip(s).state.durability.axe, 100);
 });
 
 test('NPC exchange, task and helper charge resources once; bulk storage preserves totals', () => {
   const s = stocked(); const wood = s.wood;
-  assert.match(trade(s, 'ore'), /завершён/); assert.equal(s.wood, wood - 5);
-  assert.match(npcTask(s), /восстановлен/); const after = s.ingot;
+  assert.match(trade(s, 'ore'), /завершено/); assert.equal(s.wood, wood - 5);
+  assert.match(npcTask(s), /відновлено/); const after = s.ingot;
   npcTask(s); assert.equal(s.ingot, after);
   hireHelper(s); const leather = s.leather; hireHelper(s); assert.equal(s.leather, leather);
   const chest = { items: { wood: 3 } }, total = s.wood + 3;
@@ -97,12 +97,12 @@ test('NPC exchange, task and helper charge resources once; bulk storage preserve
 
 test('events spawn, persist, expire; island resources have persistent cooldowns', () => {
   const s = createState(); s.eventTimer = 0;
-  assert.match(tickExpansion(s, 1, { x: 0, z: 0 }, false, () => 0), /Груз/);
+  assert.match(tickExpansion(s, 1, { x: 0, z: 0 }, false, () => 0), /Вантаж/);
   assert.equal(roundTrip(s).state.event.type, 'cargo');
   tickExpansion(s, 181, { x: 0, z: 0 }, false); assert.equal(s.event, null);
   for (const i of islands) {
-    assert.match(collectIsland(s, i.id), /Добыто/);
-    assert.match(collectIsland(s, i.id), /восстанавливается/);
+    assert.match(collectIsland(s, i.id), /Здобуто/);
+    assert.match(collectIsland(s, i.id), /відновлюється/);
     assert.equal(roundTrip(s).state.islandHarvest[i.id], 180);
   }
 });
@@ -140,10 +140,10 @@ test('traps damage only nearby live enemies and respect rearming cooldown', () =
 
 test('existing walls and doors upgrade in place, preserve opening state and persist', () => {
   const s = stocked(), wall = { type: 'wall', x: 8, z: 10, y: 2, yaw: 0, hp: 3, open: false };
-  assert.match(upgradeStructure(s, wall, false), /Улучшено/); assert.equal(wall.type, 'stoneWall');
+  assert.match(upgradeStructure(s, wall, false), /Поліпшено/); assert.equal(wall.type, 'stoneWall');
   const snapshot = { ...wall };
   assert.match(upgradeStructure(s, wall, false), /верстак/); assert.deepEqual(wall, snapshot);
-  assert.match(upgradeStructure(s, wall, true), /Улучшено/); assert.equal(wall.hp, 180);
+  assert.match(upgradeStructure(s, wall, true), /Поліпшено/); assert.equal(wall.hp, 180);
   const door = { ...wall, type: 'door', open: true };
   upgradeStructure(s, door, true); assert.equal(door.type, 'reinforcedDoor'); assert.equal(door.open, true);
   s.structures = [wall, door]; assert.equal(roundTrip(s).state.structures[1].hp, 130);
@@ -161,7 +161,7 @@ test('upgraded wall corners can be placed and still complete the shelter objecti
 });
 
 test('food delivery is paid once and queued purification reserves flask space', () => {
-  const s = stocked(); assert.match(npcFoodTask(s), /накормлены/);
+  const s = stocked(); assert.match(npcFoodTask(s), /нагодовано/);
   const crystal = s.crystal; npcFoodTask(s); assert.equal(s.crystal, crystal);
   s.flask = 1; s.cleanWater = 0; s.dirtyWater = 4;
   enqueueCraft(s, 'cleanWater', 1, recipes, context);

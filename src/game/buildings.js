@@ -128,18 +128,18 @@ export function placement(type, player, yaw, structures, terrain) {
 }
 
 export function placementReason(b, state, player, terrain, obstacles) {
-  if (state.cave) return 'В пещере строить нельзя';
-  if (!state[b.type]) return 'Сначала изготовьте комплект в Q';
-  if (state.structures.length >= 500) return 'Достигнут лимит 500 построек';
-  if (!validLand(b.x, b.z)) return 'Слишком близко к воде';
-  if (state.structures.some(o => o.type === b.type && Math.hypot(o.x - b.x, o.z - b.z) < .1 && (!['wall', 'stoneWall', 'metalWall'].includes(b.type) || Math.abs(Math.sin(o.yaw - b.yaw)) < .1))) return 'Место уже занято';
-  if (['roof', 'bed', 'chest'].includes(b.type) && !state.structures.some(o => o.type === 'floor' && Math.abs(o.x - b.x) < .1 && Math.abs(o.z - b.z) < .1)) return 'Нужен пол под постройкой';
+  if (state.cave) return 'У печері будувати не можна';
+  if (!state[b.type]) return 'Спершу виготов комплект у Q';
+  if (state.structures.length >= 500) return 'Досягнуто межі у 500 споруд';
+  if (!validLand(b.x, b.z)) return 'Надто близько до води';
+  if (state.structures.some(o => o.type === b.type && Math.hypot(o.x - b.x, o.z - b.z) < .1 && (!['wall', 'stoneWall', 'metalWall'].includes(b.type) || Math.abs(Math.sin(o.yaw - b.yaw)) < .1))) return 'Місце вже зайняте';
+  if (['roof', 'bed', 'chest'].includes(b.type) && !state.structures.some(o => o.type === 'floor' && Math.abs(o.x - b.x) < .1 && Math.abs(o.z - b.z) < .1)) return 'Під спорудою потрібна підлога';
   const footprint = buildingBoxes(b)[0] || { ...b, halfX: 1.95, halfZ: 1.95 };
-  if (insideBox(player.x, player.z, footprint, .7) && b.type !== 'roof') return 'Отойдите от места строительства';
+  if (insideBox(player.x, player.z, footprint, .7) && b.type !== 'roof') return 'Відійди від місця будівництва';
   const heights = [-1, 1].flatMap(x => [-1, 1].map(z => terrain(b.x + x * 1.8, b.z + z * 1.8)));
-  if (['floor','garden'].includes(b.type) && Math.max(...heights) - Math.min(...heights) > 2.2) return 'Слишком крутой склон';
-  if (b.type === 'garden' && state.structures.some(o=>o.type==='floor' && Math.hypot(o.x-b.x,o.z-b.z)<.1)) return 'Грядку нужно ставить на земле';
-  if (b.type !== 'roof' && obstacles.some(o => overlaps(footprint, o))) return 'Препятствие на месте строительства';
+  if (['floor','garden'].includes(b.type) && Math.max(...heights) - Math.min(...heights) > 2.2) return 'Надто крутий схил';
+  if (b.type === 'garden' && state.structures.some(o=>o.type==='floor' && Math.hypot(o.x-b.x,o.z-b.z)<.1)) return 'Грядку слід ставити на землі';
+  if (b.type !== 'roof' && obstacles.some(o => overlaps(footprint, o))) return 'Перешкода на місці будівництва';
   if (state.structures.some(o => {
     if (o.type === 'floor' || o.type === 'roof' || b.type === 'floor' || b.type === 'roof') return false;
     const frames = ['wall', 'door', 'stoneWall', 'metalWall', 'reinforcedDoor'];
@@ -147,6 +147,6 @@ export function placementReason(b, state, player, terrain, obstacles) {
     if (frames.includes(o.type) && frames.includes(b.type) && Math.abs(Math.abs(o.x-b.x)-2)<.05 && Math.abs(Math.abs(o.z-b.z)-2)<.05) return false;
     // An open door still reserves its closed footprint for future use.
     return buildingBoxes({...o,open:false}).some(box => overlaps(footprint, box));
-  })) return 'Постройки пересекаются';
+  })) return 'Споруди перетинаються';
   return '';
 }
