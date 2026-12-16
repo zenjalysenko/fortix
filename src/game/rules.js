@@ -3,19 +3,19 @@ import { loadBindings } from './controls.js';
 import { caveWalkable } from './adventure.js';
 export const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
 export const labels = { ...expansionLabels,
-  rod: 'Вудка', bait: 'Наживка', rawFish: 'Сира риба', cookedFish: 'Смажена риба',
-  garden: 'Грядка', seeds: 'Насіння', vegetables: 'Овочі', artifact: 'Артефакт',
-  circuit: 'Плата радіо', antenna: 'Антена', battery: 'Акумулятор',
-  wood: 'Деревина', stone: 'Камінь', ore: 'Руда', scrap: 'Металобрухт', leather: 'Шкура',
-  berries: 'Ягоди', meat: 'Сире м’ясо', cookedMeat: 'Смажене м’ясо', cannedFood: 'Консерви',
-  dirtyWater: 'Брудна вода', cleanWater: 'Чиста вода',
+  rod: 'Удочка', bait: 'Наживка', rawFish: 'Сырая рыба', cookedFish: 'Жареная рыба',
+  garden: 'Грядка', seeds: 'Семена', vegetables: 'Овощи', artifact: 'Артефакт',
+  circuit: 'Плата радио', antenna: 'Антенна', battery: 'Аккумулятор',
+  wood: 'Древесина', stone: 'Камень', ore: 'Руда', scrap: 'Металлолом', leather: 'Шкура',
+  berries: 'Ягоды', meat: 'Сырое мясо', cookedMeat: 'Жареное мясо', cannedFood: 'Консервы',
+  dirtyWater: 'Грязная вода', cleanWater: 'Чистая вода',
   bandage: 'Бинт', medkit: 'Аптечка',
-  axe: 'Сокира', pickaxe: 'Кайло', ironAxe: 'Залізна сокира (поліпшення)', ironPickaxe: 'Залізне кайло (поліпшення)', spear: 'Спис', crystalAxe: 'Кришталева сокира',
-  bow: 'Лук', arrows: 'Стріли',
-  pistol: 'Пістолет', shotgun: 'Дробовик', rifle: 'Штурмова гвинтівка', bullets: 'Набої',
-  armor: 'Броня', heavyArmor: 'Важка броня', exoArmor: 'Екзоброня',
-  torch: 'Смолоскип', flask: 'Фляга',
-  wall: 'Стіна', floor: 'Підлога', door: 'Двері', roof: 'Дах', chest: 'Скриня', bed: 'Ліжко', campfire: 'Багаття',
+  axe: 'Топор', pickaxe: 'Кирка', ironAxe: 'Железный топор (улучшение)', ironPickaxe: 'Железная кирка (улучшение)', spear: 'Копьё', crystalAxe: 'Кристальный топор',
+  bow: 'Лук', arrows: 'Стрелы',
+  pistol: 'Пистолет', shotgun: 'Дробовик', rifle: 'Штурмовая винтовка', bullets: 'Патроны',
+  armor: 'Броня', heavyArmor: 'Тяжёлая броня', exoArmor: 'Экзоброня',
+  torch: 'Факел', flask: 'Фляга',
+  wall: 'Стена', floor: 'Пол', door: 'Дверь', roof: 'Крыша', chest: 'Сундук', bed: 'Кровать', campfire: 'Костёр',
 };
 export const weaponKeys = ['axe', 'pickaxe', 'spear', 'crystalAxe', 'bow', 'pistol', 'shotgun', 'rifle'];
 export const buildingTypes = [...expansionBuildings, 'floor', 'wall', 'door', 'roof', 'chest', 'bed', 'campfire', 'garden'];
@@ -63,18 +63,18 @@ export function createState() {
     gatheredWood: 0, gatheredStone: 0, nightDay: 0, caveExplored: false,
     fishing: 0, ruinsExplored: false, golemDefeated: false, signalSent: false, rescued: false, escaped: false, rescueTimer: 0,
     spawn: null, markers: [], structures: [], harvested: [], enemyState: [], seed: 1, grove: true,
-    settings: { volume: .35, sensitivity: 1, quality: 'medium', language: 'uk', bindings: loadBindings() } };
+    settings: { volume: .35, sensitivity: 1, quality: 'medium', language: 'ru', bindings: loadBindings() } };
 }
 
 export function craftReason(state, key, nearFire = false, context = {}) {
   const r = recipes[key];
-  if (!r) return 'Невідомий рецепт';
-  if (r.unique && state[key]) return 'Уже виготовлено';
-  if (r.requires && !state[r.requires]) return `Спершу: ${labels[r.requires]}`;
-  if (r.station && !context[r.station]) return `Потрібна станція: ${labels[r.station]}`;
-  if (state.craftQueue.some(q => q.key === key) && r.unique) return 'Уже стоїть у черзі';
-  if (r.fire && !nearFire) return 'Підійди до багаття';
-  if (Object.entries(r.cost).some(([item, count]) => state[item] < count)) return 'Недостатньо матеріалів';
+  if (!r) return 'Неизвестный рецепт';
+  if (r.unique && state[key]) return 'Уже изготовлено';
+  if (r.requires && !state[r.requires]) return `Сначала: ${labels[r.requires]}`;
+  if (r.station && !context[r.station]) return `Нужна станция: ${labels[r.station]}`;
+  if (state.craftQueue.some(q => q.key === key) && r.unique) return 'Уже стоит в очереди';
+  if (r.fire && !nearFire) return 'Подойди к костру';
+  if (Object.entries(r.cost).some(([item, count]) => state[item] < count)) return 'Недостаточно материалов';
   return '';
 }
 
@@ -87,64 +87,64 @@ export function craftItem(state, key, nearFire, context = {}) {
 }
 
 export function useItem(state, key) {
-  if (!state[key]) return 'Предмета немає. Виготов або знайди його';
+  if (!state[key]) return 'Предмета нет. Изготовь или найди его';
   if (['berries', 'cookedMeat', 'cookedFish', 'vegetables', 'carrot', 'corn', 'cannedFood'].includes(key)) {
-    if (state.food >= 100) return 'Ти вже ситий';
+    if (state.food >= 100) return 'Ты уже сыт';
     state[key]--;
     state.food = clamp(state.food + ({ berries: 22, cookedMeat: 48, cookedFish: 40, vegetables: 28, cannedFood: 60, carrot: 20, corn: 35 }[key]), 0, 100);
     if (key === 'berries') state.water = clamp(state.water + 7, 0, 100);
     if (key === 'cannedFood') state.water = clamp(state.water + 15, 0, 100);
     if (state.bleeding > 0) state.bleeding = Math.max(0, state.bleeding - 4);
-    return `Використано: ${labels[key]}`;
+    return `Использовано: ${labels[key]}`;
   }
   if (key === 'bandage') {
-    if (state.hp >= 100 && state.bleeding <= 0) return 'У тебе немає поранень';
+    if (state.hp >= 100 && state.bleeding <= 0) return 'У тебя нет ранений';
     state.bandage--;
     state.bleeding = 0;
     state.hp = clamp(state.hp + 20, 0, 100);
-    return 'Бинт використано. Кровотечу зупинено (+20 HP)';
+    return 'Бинт использован. Кровотечение остановлено (+20 HP)';
   }
   if (key === 'medkit') {
-    if (state.hp >= 100 && state.bleeding <= 0 && state.sick <= 0) return 'Твоє здоров’я в нормі';
+    if (state.hp >= 100 && state.bleeding <= 0 && state.sick <= 0) return 'Твоё здоровье в норме';
     state.medkit--;
     state.bleeding = 0; state.sick = 0;
     state.hp = clamp(state.hp + 60, 0, 100);
-    return 'Аптечку використано. Травми й хвороби вилікувано (+60 HP)';
+    return 'Аптечка использована. Травмы и болезни вылечены (+60 HP)';
   }
   if (key === 'cleanWater') {
-    if (state.water >= 100) return 'Ти не відчуваєш спраги';
+    if (state.water >= 100) return 'Ты не чувствуешь жажды';
     state.cleanWater--; state.water = clamp(state.water + 45, 0, 100);
     state.stamina = clamp(state.stamina + 25, 0, 100);
-    return 'Ти випив чистої води · витривалість відновлено';
+    return 'Ты выпил чистой воды · выносливость восстановлена';
   }
   if (key === 'dirtyWater') {
     state.dirtyWater--;
     state.water = clamp(state.water + 25, 0, 100);
     if (Math.random() < 0.5) {
       state.sick = 14;
-      return 'Від сирої води тебе нудить!';
+      return 'От сырой воды тебя тошнит!';
     }
-    return 'Ти випив сирої води';
+    return 'Ты выпил сырой воды';
   }
-  if (key === 'torch') { state.torchOn = !state.torchOn; return state.torchOn ? 'Смолоскип запалено (зігріває)' : 'Смолоскип загашено'; }
+  if (key === 'torch') { state.torchOn = !state.torchOn; return state.torchOn ? 'Факел зажжён (согревает)' : 'Факел потушен'; }
   if (weaponKeys.includes(key)) {
-    if (state.equipped === key) { state.equipped = 'hands'; return 'Зброю сховано · Руки'; }
+    if (state.equipped === key) { state.equipped = 'hands'; return 'Оружие убрано · Руки'; }
     state.equipped = key;
-    return `Споряджено: ${labels[key]}`;
+    return `Снаряжено: ${labels[key]}`;
   }
-  return 'Цей предмет використовується через меню';
+  return 'Этот предмет используется через меню';
 }
 
 export const quests = [
-  'Збери деревину (3) та камінь (2)', 'Виготов сокиру в меню Q',
-  'Укриття · підлога, 3 стіни, двері й дах', 'Переживи ніч до світанку',
-  'Увійди до печери й досліди її глибини', 'Знайди в руїнах плату радіо й записку',
-  'Знайди артефакт у північному проході печери, далі на схід',
-  'Переможи стародавнього голема, який прокидається вночі',
-  'Збери деталі радіо в руїнах, на затонулому кораблі й у покинутому таборі',
-  'Віднови радіостанцію біля першого табору й подай сигнал',
-  'Дочекайся рятувальників і повернися до радіостанції',
-  'Тебе врятовано! Можеш продовжити вільну гру',
+  'Собери древесину (3) и камень (2)', 'Изготовь топор в меню Q',
+  'Укрытие · пол, 3 стены, дверь и крыша', 'Переживи ночь до рассвета',
+  'Войди в пещеру и исследуй её глубины', 'Найди в руинах плату радио и записку',
+  'Найди артефакт в северном проходе пещеры, далее на восток',
+  'Победи древнего голема, который просыпается ночью',
+  'Собери детали радио в руинах, на затонувшем корабле и в заброшенном лагере',
+  'Восстанови радиостанцию у первого лагеря и подай сигнал',
+  'Дождись спасателей и вернись к радиостанции',
+  'Ты спасён! Можешь продолжить свободную игру',
 ];
 export function advanceQuest(state) {
   const old = state.quest;
@@ -301,4 +301,58 @@ export function loadSave(raw) {
     if (state.cave && !caveWalkable(player.x,player.z)) state.cave=false;
     return { state, player };
   } catch { return null; }
+}
+
+/** Roll and apply inventory loot when an enemy or animal is defeated. */
+export function rollEnemyDrops(state, enemy, rand = Math.random) {
+  const drops = [];
+  const grant = (key, amount = 1) => {
+    state[key] = (state[key] || 0) + amount;
+    drops.push({ key, amount });
+  };
+  if (enemy.isAnimal) {
+    grant('meat', enemy.type === 'bird' ? 1 : 2);
+    if (enemy.type !== 'bird') grant('leather', 1);
+    return { drops, weapon: null, bullets: 0 };
+  }
+  let weapon = null;
+  if (enemy.weapon && weaponKeys.includes(enemy.weapon)) {
+    weapon = enemy.weapon;
+    grant(weapon, 1);
+    if (state.durability) state.durability[weapon] = 100;
+  }
+  const hasFirearm = ['pistol', 'shotgun', 'rifle'].includes(enemy.weapon);
+  const bulletChance = enemy.isBoss ? 0.8 : hasFirearm ? 0.55 : 0.25;
+  let bullets = 0;
+  if (rand() < bulletChance) {
+    bullets = hasFirearm ? (enemy.isBoss ? 10 : 3 + Math.floor(rand() * 5)) : 2 + Math.floor(rand() * 3);
+    grant('bullets', bullets);
+  }
+  if (enemy.isBoss) {
+    if (enemy.bossType === 'golem') {
+      state.golemDefeated = true;
+      if (!state.crystalAxe) grant('crystalAxe', 1);
+      if (!state.heavyArmor) grant('heavyArmor', 1);
+      grant('crystal', 3);
+    } else if (enemy.bossType === 'pyro') {
+      if (!state.exoArmor && rand() < 0.65) grant('exoArmor', 1);
+      grant('sulfur', 4);
+      grant('medkit', 1);
+    } else if (enemy.bossType === 'reaper') {
+      if (!state.heavyArmor) grant('heavyArmor', 1);
+      grant('crystal', 2);
+      grant('medkit', 1);
+    } else if (enemy.bossType === 'commander') {
+      grant('scrap', 4);
+      grant('medkit', 1);
+    } else if (enemy.bossType === 'brood') {
+      grant('herbs', 4);
+      grant('crystal', 2);
+      grant('medkit', 1);
+    }
+  } else {
+    if ((hasFirearm || enemy.type === 'warrior') && rand() < 0.35) grant('scrap', 1);
+    if (rand() < 0.2) grant('bandage', 1);
+  }
+  return { drops, weapon, bullets };
 }

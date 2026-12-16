@@ -99,6 +99,15 @@ export function createResource(kind) {
     mesh(group, 'loot-item', bevelBox(.32, .2, .26, .02), kind === 'leather' ? 'leather' : 'stone', kind === 'leather' ? '#8c5a3c' : kind === 'cannedFood' ? '#b89f68' : '#737d82', [0, .12, 0], { metalness: kind === 'leather' ? 0 : .6 });
   } else if (kind === 'crystalAxe' || kind === 'exoArmor') {
     mesh(group, 'loot-legend', new THREE.OctahedronGeometry(.26), 'crystal', '#ffd55e', [0, .28, 0], { emissive: '#ff9d00', emissiveIntensity: .8, metalness: .7, roughness: .2 });
+  } else if (kind === 'axe' || kind === 'pickaxe') {
+    mesh(group, 'loot-handle', bevelBox(.06, .48, .06, .01), 'wood', '#7d5634', [0, .24, 0]);
+    mesh(group, 'loot-head', bevelBox(kind === 'pickaxe' ? .42 : .24, .12, .08, .01), 'stone', '#8f999d', [.06, .44, 0], { metalness: .75, roughness: .3 });
+  } else if (kind === 'spear') {
+    mesh(group, 'loot-shaft', bevelBox(.05, .72, .05, .01), 'wood', '#8a623c', [0, .36, 0]);
+    mesh(group, 'loot-tip', new THREE.ConeGeometry(.065, .22, 6), 'stone', '#b6c0c2', [0, .82, 0], { metalness: .8, roughness: .25 });
+  } else if (kind === 'bow') {
+    const arc = mesh(group, 'loot-bow', new THREE.TorusGeometry(.28, .028, 6, 12, Math.PI * 1.15), 'wood', '#8a5d34', [0, .3, 0]);
+    arc.rotation.z = -Math.PI * 0.58;
   } else throw new Error(`Unknown resource: ${kind}`);
   return batchByMaterial(group);
 }

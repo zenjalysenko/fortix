@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mesh, bevelBox, beam } from '../models/geometry.js';
 
-function buildWeaponMesh(group, kind) {
+export function buildWeaponMesh(group, kind) {
   if (kind === 'pickaxe') {
     mesh(group, 'handle', new THREE.CylinderGeometry(.045, .045, .9, 7), 'wood', '#c9ac7e');
     const head = mesh(group, 'pick-head', new THREE.ConeGeometry(.12, .8, 5), 'stone', '#c2c8c4', [0, .32, 0]);

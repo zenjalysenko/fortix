@@ -10,12 +10,12 @@ export function createTouchControls(canvas, { paused, press, primary, look }) {
   const ui = document.querySelector('.ui');
   ui.insertAdjacentHTML('beforeend', `<div class="touch-hud">
     <div class="touch-tools">
-      ${button('pause','Пауза')}${button('inventory','Інвентар','bag')}${button('craft','Крафт','axe')}
-      ${button('build','Будівництво','house')}${button('rotate','Повернути споруду','turn')}
+      ${button('pause','Пауза')}${button('inventory','Инвентарь','bag')}${button('craft','Крафт','axe')}
+      ${button('build','Строительство','house')}${button('rotate','Повернуть постройку','turn')}
     </div>
     <div class="stick" data-touch="walk"><i></i></div>
     <div class="touch-act">
-      ${button('jump','Стрибок')}${button('interact','Взаємодія')}${button('primary','Основна дія','pickaxe')}
+      ${button('jump','Прыжок')}${button('interact','Взаимодействие')}${button('primary','Основное действие','pickaxe')}
     </div>
   </div>`);
   const hud = ui.querySelector('.touch-hud');

@@ -18,52 +18,52 @@ export function titleMenu(site, resume, volume) {
   }
   return `<div class="title-screen" data-page="${page}">
     <header class="masthead">
-      <a class="wordmark" href="#home" data-action="home" aria-label="Fortinex, головна">${mark}FORTINEX</a>
-      <nav id="navigation" aria-label="Розділи">
-        ${link('home', 'Головна')}${link('world', 'Світ гри')}${link('bestiary', 'Бестіарій')}
-        <button data-action="guide">Як грати</button>
+      <a class="wordmark" href="#home" data-action="home" aria-label="Fortinex, главная">${mark}FORTINEX</a>
+      <nav id="navigation" aria-label="Разделы">
+        ${link('home', 'Главная')}${link('world', 'Мир игры')}${link('bestiary', 'Бестиарий')}
+        <button data-action="guide">Как играть</button>
       </nav>
       <div class="tools">
-        ${control('mute', volume ? 'sound' : 'mute', 'Звук гри', `aria-pressed="${!!volume}"`)}
-        ${control('settings', 'settings', 'Налаштування')}
-        ${document.fullscreenEnabled ? control('fullscreen', document.fullscreenElement ? 'exit' : 'full', 'На весь екран') : ''}
+        ${control('mute', volume ? 'sound' : 'mute', 'Звук игры', `aria-pressed="${!!volume}"`)}
+        ${control('settings', 'settings', 'Настройки')}
+        ${document.fullscreenEnabled ? control('fullscreen', document.fullscreenElement ? 'exit' : 'full', 'На весь экран') : ''}
         ${control('navigation', 'menu', 'Меню', 'aria-controls="navigation" aria-expanded="false"')}
       </div>
     </header>
     <main class="intro" aria-live="polite">
-      <div class="kicker"><i></i>${home ? 'Виживання у відкритому світі' : bestiary ? 'Бестіарій' : 'Острови архіпелагу'}</div>
+      <div class="kicker"><i></i>${home ? 'Выживание в открытом мире' : bestiary ? 'Бестиарий' : 'Острова архипелага'}</div>
       <h1>${home ? 'FORTINEX' : entry.name}</h1>
-      <p>${home ? 'Досліджуй острови, будуй укриття й віднови радіозв’язок, щоб повернутися додому.' : entry.description}</p>
+      <p>${home ? 'Исследуй острова, строй укрытия и восстанови радиосвязь, чтобы вернуться домой.' : entry.description}</p>
       ${home ? '' : `<ul class="facts"><li>${icon(bestiary ? 'paw' : 'compass')}${entry.feature}</li>${entry.resource ? `<li>${icon('map')}${entry.resource}</li>` : ''}</ul>`}
       <div class="play-actions">
-        <button class="title-action primary" data-action="resume">${icon('play')}${resume ? 'Продовжити' : 'Почати гру'}</button>
-        ${home ? `<button class="title-action" data-action="saves">${icon('folder')}Збереження</button>` : ''}
+        <button class="title-action primary" data-action="resume">${icon('play')}${resume ? 'Продолжить' : 'Начать игру'}</button>
+        ${home ? `<button class="title-action" data-action="saves">${icon('folder')}Сохранения</button>` : ''}
       </div>
     </main>
     <footer class="explorer">
-      <div class="pager" role="group" aria-label="${bestiary ? 'Тварини' : 'Острови'}">
-        ${control('prev', 'back', 'Назад')}${control('next', 'arrow', 'Далі')}
+      <div class="pager" role="group" aria-label="${bestiary ? 'Животные' : 'Острова'}">
+        ${control('prev', 'back', 'Назад')}${control('next', 'arrow', 'Далее')}
         <span class="counter"><b>${number(index + 1)}</b><span class="track"><i style="width:${100*(index+1)/collection.length}%"></i></span>${number(collection.length)}</span>
         <span class="location" aria-live="polite">${icon(bestiary ? 'paw' : 'pin')}${entry.name}</span>
       </div>
-      <span class="drag-note">${icon('mouse')}Перетягни для огляду</span>
+      <span class="drag-note">${icon('mouse')}Потяни для обзора</span>
     </footer>
   </div>`;
 }
 
 export function guideMenu(bindings, keyName) {
   const row = (action, label) => `<div><kbd>${keyName(bindings[action])}</kbd>${label}</div>`;
-  return `<h1>Як грати</h1>
-    <p>Збери дерево й камінь, виготов сокиру та збудуй укриття до настання ночі. Біля багаття можна приготувати їжу й очистити воду. Шукай руїни та печеру на мапі.</p>
-    <h2>Сенсорний екран</h2>
-    <p>Рухай джойстик зліва, щоб іти, або відведи його до краю, щоб бігти. Проведи пальцем по сцені для огляду. Праворуч розташовані кнопки стрибка, взаємодії й основної дії. Зверху зліва можна відкрити паузу, інвентар, крафт і будівництво.</p>
-    <h2>Клавіатура й миша</h2><div class="guide">
-    <div><kbd>${['forward','left','back','right'].map(a => keyName(bindings[a])).join(' ')}</kbd>Рух</div>
-    ${row('sprint','Біг')}${row('jump','Стрибок · натисни ще раз у повітрі')}
-    <div><kbd>ЛКМ</kbd>Збір, удар, розміщення</div><div><kbd>ПКМ</kbd>Вид від першої особи</div>
-    ${row('interact','Взаємодія')}${row('craft','Виготовлення')}${row('inventory','Інвентар')}
-    ${row('build','Будівництво')}${row('rotate','Поворот')}${row('dismantle','Розібрати')}
-    ${row('map','Мапа')}${row('marker','Позначка')}${row('torch','Смолоскип')}${row('cycle','Зміна зброї')}
-    <div><kbd>1–8</kbd>Швидкий вибір</div>${row('use','Використати')}${row('pause','Пауза')}</div>
-    <p>Коліщатко миші змінює відстань до героя. Призначення клавіш можна змінити в налаштуваннях.</p>`;
+  return `<h1>Как играть</h1>
+    <p>Собери дерево и камень, изготовь топор и построй укрытие до наступления ночи. У костра можно приготовить еду и очистить воду. Ищи руины и пещеру на карте.</p>
+    <h2>Сенсорный экран</h2>
+    <p>Двигай джойстик слева, чтобы идти, или отведи его к краю, чтобы бежать. Проведи пальцем по экрану для обзора. Справа находятся кнопки прыжка, взаимодействия и основного действия. Сверху слева можно открыть паузу, инвентарь, крафт и строительство.</p>
+    <h2>Клавиатура и мышь</h2><div class="guide">
+    <div><kbd>${['forward','left','back','right'].map(a => keyName(bindings[a])).join(' ')}</kbd>Движение</div>
+    ${row('sprint','Бег')}${row('jump','Прыжок · нажми ещё раз в воздухе')}
+    <div><kbd>ЛКМ</kbd>Добыча, удар, установка</div><div><kbd>ПКМ</kbd>Режим от первого лица</div>
+    ${row('interact','Взаимодействие')}${row('craft','Крафт')}${row('inventory','Инвентарь')}
+    ${row('build','Строительство')}${row('rotate','Поворот')}${row('dismantle','Разобрать')}
+    ${row('map','Карта')}${row('marker','Метка')}${row('torch','Факел')}${row('cycle','Смена оружия')}
+    <div><kbd>1–8</kbd>Быстрый выбор</div>${row('use','Использовать')}${row('pause','Пауза')}</div>
+    <p>Колёсико мыши меняет дистанцию камеры. Назначение клавиш можно изменить в настройках.</p>`;
 }

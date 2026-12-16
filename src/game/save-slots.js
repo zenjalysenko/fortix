@@ -8,7 +8,7 @@ export function readSlot(storage, slot) {
 }
 export function writeSlot(storage, slot, data) { storage.setItem(slotKey(slot), data); }
 export function selectSlot(storage, slot) {
-  if (![1, 2, 3].includes(slot)) throw new Error('Хибний слот');
+  if (![1, 2, 3].includes(slot)) throw new Error('Неверный слот');
   storage.setItem('fortinex-active-slot', String(slot));
 }
 export function clearSlot(storage, slot) {

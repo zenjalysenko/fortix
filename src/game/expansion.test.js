@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { createState, loadSave, recipes, labels, buildingTypes, craftItem, useItem, advanceQuest } from './rules.js';
+import { createState, loadSave, recipes, labels, buildingTypes, craftItem, useItem, advanceQuest, rollEnemyDrops } from './rules.js';
+import { createResource } from '../models/props.js';
 import { enqueueCraft, cancelCraft, tickCraft, plantCrop, harvestCrop, fertilize, gainSkill, level, repairTool, wearTool, tickExpansion, trade, npcTask, npcFoodTask, hireHelper, collectIsland, triggerTrap, transferResources, islands, validLand, difficultyRules, upgradeStructure, flaskSpace } from './expansion.js';
 import { activeSlot, readSlot, writeSlot, selectSlot, clearSlot } from './save-slots.js';
 import { createBuilding, buildingBoxes, structureMaxHp, placement, placementReason } from './buildings.js';
@@ -195,4 +196,31 @@ test('difficulty modifiers distinguish peaceful, ordinary and hardcore survival'
   assert.equal(difficultyRules.peaceful.damage, 0);
   assert.ok(difficultyRules.hardcore.damage > difficultyRules.normal.damage);
   assert.ok(difficultyRules.hardcore.needs > difficultyRules.normal.needs);
+});
+
+test('armed enemies drop their held weapon and occasionally drop bullets', () => {
+  const s = createState();
+  s.durability.pistol = 15;
+  const armed = { type: 'warrior', weapon: 'pistol' };
+  const armedHit = rollEnemyDrops(s, armed, () => 0.1);
+  assert.equal(armedHit.weapon, 'pistol');
+  assert.equal(s.pistol, 1);
+  assert.equal(s.durability.pistol, 100);
+  assert.ok(armedHit.bullets > 0 && s.bullets === 12 + armedHit.bullets);
+
+  const beforeBullets = s.bullets;
+  const noBulletsRoll = rollEnemyDrops(s, { type: 'sniper', weapon: 'rifle' }, () => 0.9);
+  assert.equal(noBulletsRoll.weapon, 'rifle');
+  assert.equal(s.rifle, 1);
+  assert.equal(noBulletsRoll.bullets, 0);
+  assert.equal(s.bullets, beforeBullets);
+
+  const unarmed = rollEnemyDrops(s, { type: 'scout' }, () => 0.1);
+  assert.equal(unarmed.weapon, null);
+  assert.ok(unarmed.bullets > 0);
+
+  for (const kind of ['axe', 'pickaxe', 'spear', 'bow', 'pistol', 'shotgun', 'rifle', 'crystalAxe', 'bullets']) {
+    const mesh = createResource(kind);
+    assert.ok(mesh.children.length > 0, `resource mesh for ${kind}`);
+  }
 });

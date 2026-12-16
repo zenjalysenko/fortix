@@ -20,11 +20,11 @@ import '../css/title.css';
 import { createAnimations } from './animations/index.js';
 import { terrain, createIsland, createOcean, createPineGeometries, createRockGeometry, createShelter, createCave, createRuins, createCrystal, createCharacter } from './models/index.js';
 
-import { createState, loadSave, seededRandom, labels, weaponKeys, recipes, hotbar, buildingTypes, craftReason, useItem, quests, advanceQuest, insideBox, enemyIntent } from './game/rules.js';
+import { createState, loadSave, seededRandom, labels, weaponKeys, recipes, hotbar, buildingTypes, craftReason, useItem, quests, advanceQuest, insideBox, enemyIntent, rollEnemyDrops } from './game/rules.js';
 import { createBuilding, buildingBoxes, placement, placementReason, structureMaxHp, dismantleRefund } from './game/buildings.js';
 import { createTouchControls } from './game/touch.js';
 import { createAudio } from './game/audio.js';
-import { equipModels, createFirstPersonWeapon } from './game/equipment.js';
+import { equipModels, createFirstPersonWeapon, buildWeaponMesh } from './game/equipment.js';
 import { locations, fish, garden, updateAdventure, explore, caveWalkable, rollChestLoot } from './game/adventure.js';
 import { createAdventureLandmark, createCavePassages, createLootChest } from './game/adventure-models.js';
 import { defaultBindings, keyName, rebind } from './game/controls.js';
@@ -296,28 +296,28 @@ scene.add(avatar);
 const enemyConfigs = [
   // Regular hostiles spread across the expanded 290m island
   { type: 'scout', x: -34, z: -12, hp: 10, maxHp: 10, attackDmg: 5, scale: .9, tint: '#548760', name: 'Розвідник' },
-  { type: 'warrior', x: 56, z: 34, hp: 18, maxHp: 18, attackDmg: 8, scale: 1.05, tint: '#46494d', name: 'Воїн пітьми' },
+  { type: 'warrior', x: 56, z: 34, hp: 18, maxHp: 18, attackDmg: 8, scale: 1.05, tint: '#46494d', name: 'Воїн пітьми', weapon: 'pistol' },
   { type: 'scout', x: -82, z: 14, hp: 10, maxHp: 10, attackDmg: 5, scale: .9, tint: '#548760', name: 'Розвідник' },
   { type: 'shaman', x: 77, z: -62, hp: 16, maxHp: 16, attackDmg: 9, scale: 1.0, tint: '#663b91', name: 'Шаман бурі' },
-  { type: 'berserker', x: 8, z: -98, hp: 32, maxHp: 32, attackDmg: 14, scale: 1.35, tint: '#9c2424', name: 'Берсерк' },
+  { type: 'berserker', x: 8, z: -98, hp: 32, maxHp: 32, attackDmg: 14, scale: 1.35, tint: '#9c2424', name: 'Берсерк', weapon: 'axe' },
   { type: 'stalker', x: -45, z: 85, hp: 14, maxHp: 14, attackDmg: 10, scale: .95, tint: '#192638', name: 'Нічний мисливець' },
-  { type: 'warrior', x: 105, z: 57, hp: 18, maxHp: 18, attackDmg: 8, scale: 1.05, tint: '#46494d', name: 'Воїн пітьми' },
+  { type: 'warrior', x: 105, z: 57, hp: 18, maxHp: 18, attackDmg: 8, scale: 1.05, tint: '#46494d', name: 'Воїн пітьми', weapon: 'axe' },
   { type: 'shaman', x: -115, z: -30, hp: 16, maxHp: 16, attackDmg: 9, scale: 1.0, tint: '#663b91', name: 'Шаман бурі' },
   { type: 'berserker', x: 34, z: 112, hp: 32, maxHp: 32, attackDmg: 14, scale: 1.35, tint: '#9c2424', name: 'Берсерк' },
-  { type: 'sniper', x: 14, z: -175, hp: 16, maxHp: 16, attackDmg: 9, scale: 1.0, tint: '#5a5f43', name: 'Стрілець-мародер' },
-  { type: 'sniper', x: 25, z: -190, hp: 16, maxHp: 16, attackDmg: 9, scale: 1.0, tint: '#5a5f43', name: 'Стрілець-мародер' },
-  { type: 'warrior', x: 165, z: 128, hp: 20, maxHp: 20, attackDmg: 9, scale: 1.05, tint: '#46494d', name: 'Охоронець бункера' },
-  { type: 'sniper', x: 182, z: 140, hp: 16, maxHp: 16, attackDmg: 9, scale: 1.0, tint: '#5a5f43', name: 'Стрілець-мародер' },
-  { type: 'scout', x: -160, z: 110, hp: 10, maxHp: 10, attackDmg: 5, scale: .9, tint: '#548760', name: 'Розвідник' },
-  { type: 'berserker', x: -172, z: 126, hp: 32, maxHp: 32, attackDmg: 14, scale: 1.35, tint: '#9c2424', name: 'Берсерк' },
+  { type: 'sniper', x: 14, z: -175, hp: 16, maxHp: 16, attackDmg: 9, scale: 1.0, tint: '#5a5f43', name: 'Стрілець-мародер', weapon: 'rifle' },
+  { type: 'sniper', x: 25, z: -190, hp: 16, maxHp: 16, attackDmg: 9, scale: 1.0, tint: '#5a5f43', name: 'Стрілець-мародер', weapon: 'pistol' },
+  { type: 'warrior', x: 165, z: 128, hp: 20, maxHp: 20, attackDmg: 9, scale: 1.05, tint: '#46494d', name: 'Охоронець бункера', weapon: 'shotgun' },
+  { type: 'sniper', x: 182, z: 140, hp: 16, maxHp: 16, attackDmg: 9, scale: 1.0, tint: '#5a5f43', name: 'Стрілець-мародер', weapon: 'rifle' },
+  { type: 'scout', x: -160, z: 110, hp: 10, maxHp: 10, attackDmg: 5, scale: .9, tint: '#548760', name: 'Розвідник', weapon: 'bow' },
+  { type: 'berserker', x: -172, z: 126, hp: 32, maxHp: 32, attackDmg: 14, scale: 1.35, tint: '#9c2424', name: 'Берсерк', weapon: 'pickaxe' },
   { type: 'shaman', x: -140, z: -165, hp: 18, maxHp: 18, attackDmg: 10, scale: 1.0, tint: '#663b91', name: 'Шаман бурі' },
   { type: 'stalker', x: -152, z: -182, hp: 15, maxHp: 15, attackDmg: 10, scale: .95, tint: '#192638', name: 'Нічний мисливець' },
   { type: 'warrior', x: 245, z: 15, hp: 18, maxHp: 18, attackDmg: 8, scale: 1.05, tint: '#46494d', name: 'Воїн пітьми' },
   { type: 'scout', x: -230, z: -60, hp: 10, maxHp: 10, attackDmg: 5, scale: .9, tint: '#548760', name: 'Розвідник' },
-  { type: 'stalker', x: 130, z: -88, hp: 14, maxHp: 14, attackDmg: 10, scale: .95, tint: '#192638', name: 'Нічний мисливець' },
+  { type: 'stalker', x: 130, z: -88, hp: 14, maxHp: 14, attackDmg: 10, scale: .95, tint: '#192638', name: 'Нічний мисливець', weapon: 'spear' },
   { type: 'berserker', x: -95, z: 210, hp: 32, maxHp: 32, attackDmg: 14, scale: 1.35, tint: '#9c2424', name: 'Берсерк' },
-  { type: 'warrior', x: 95, z: -220, hp: 18, maxHp: 18, attackDmg: 8, scale: 1.05, tint: '#46494d', name: 'Воїн пітьми' },
-  { type: 'sniper', x: -200, z: -10, hp: 16, maxHp: 16, attackDmg: 9, scale: 1.0, tint: '#5a5f43', name: 'Стрілець-мародер' },
+  { type: 'warrior', x: 95, z: -220, hp: 18, maxHp: 18, attackDmg: 8, scale: 1.05, tint: '#46494d', name: 'Воїн пітьми', weapon: 'spear' },
+  { type: 'sniper', x: -200, z: -10, hp: 16, maxHp: 16, attackDmg: 9, scale: 1.0, tint: '#5a5f43', name: 'Стрілець-мародер', weapon: 'shotgun' },
   { type: 'shaman', x: 205, z: -90, hp: 18, maxHp: 18, attackDmg: 10, scale: 1.0, tint: '#663b91', name: 'Шаман бурі' },
   // Realistic Wildlife (Deer, Boar, Wolf)
   { type: 'deer', isAnimal: true, x: 45, z: -20, hp: 10, maxHp: 10, attackDmg: 0, scale: .75, tint: '#b58453', name: 'Олень' },
@@ -330,7 +330,7 @@ const enemyConfigs = [
   { type: 'boss', bossType: 'golem', x: 50, z: 50, hp: 110, maxHp: 110, attackDmg: 20, scale: 2.3, tint: '#191624', name: 'Стародавній голем', isBoss: true },
   { type: 'boss', bossType: 'pyro', x: -50, z: 50, hp: 130, maxHp: 130, attackDmg: 18, scale: 2.1, tint: '#7a1805', name: 'Володар полум’я', isBoss: true },
   { type: 'boss', bossType: 'reaper', x: 50, z: -50, hp: 105, maxHp: 105, attackDmg: 18, scale: 2.0, tint: '#122238', name: 'Жнець бурі', isBoss: true },
-  { type: 'boss', bossType: 'commander', x: 18, z: -185, hp: 120, maxHp: 120, attackDmg: 16, scale: 1.75, tint: '#2d3624', name: 'Командир мародерів', isBoss: true },
+  { type: 'boss', bossType: 'commander', x: 18, z: -185, hp: 120, maxHp: 120, attackDmg: 16, scale: 1.75, tint: '#2d3624', name: 'Командир мародерів', isBoss: true, weapon: 'rifle' },
   { type: 'boss', bossType: 'brood', x: -145, z: -175, hp: 140, maxHp: 140, attackDmg: 18, scale: 2.2, tint: '#2a4a24', name: 'Королева печер', isBoss: true },
 ];
 
@@ -340,6 +340,14 @@ const enemies = enemyConfigs.map((cfg, i) => {
   const kind = cfg.bossType || cfg.type;
   if (!characterModels.has(kind)) characterModels.set(kind, cfg.isAnimal ? createWildlife(cfg.type) : createCharacter({ enemy: true, accent: cfg.tint }));
   const group = characterModels.get(kind).clone();
+  if (cfg.weapon) {
+    const weapon = new THREE.Group();
+    weapon.name = `enemy-${cfg.weapon}`;
+    weapon.position.set(.061, -.346, .086);
+    weapon.rotation.set(cfg.weapon === 'spear' ? -.6 : 0, 0, cfg.weapon === 'bow' ? -.2 : -.25);
+    buildWeaponMesh(weapon, cfg.weapon);
+    group.getObjectByName('right-arm-joint')?.add(weapon);
+  }
   const e = { ...cfg, spawnX: cfg.x, spawnZ: cfg.z, alive: !cfg.isBoss, respawn: 0, phase: i * 1.8, group };
   group.scale.setScalar(cfg.scale);
   if (e.type === 'warrior' && i === 1) {
@@ -500,7 +508,7 @@ function renderMenu() {
       return button(`craft:${k}`, `${labels[k]} ×${(r.amount || 1) * count}<small>${Object.entries(r.cost).map(([item,n]) => `${labels[item]} ${n * count}`).join(' · ')}${r.station ? ` · ${labels[r.station]}` : ''}</small>${missing.length ? `<small>Бракує: ${missing.map(([k,n]) => `${labels[k]} ${n}`).join(' · ')}</small>` : ''}${reason ? `<small>${reason}</small>` : ''}`, reason || missing.length || state.craftQueue.length + count > 20 ? 'disabled' : '');
     }).join('')}</div><h2>Черга ${state.craftQueue.length}/20</h2>${state.craftQueue.map((q, i) => `<div class="storage-row"><span>${labels[q.key]} · ${Math.ceil(q.remaining)} с${i === 0 ? ' · наступний' : ''}</span>${button(`cancel-craft:${i}`, 'Скасувати')}</div>`).join('') || '<p>Черга порожня</p>'}${inventory()}${button('resume', 'Продовжити виробництво · Q')}`;
   }
-  if (menuKind === 'build') html = `<h1>Будівництво</h1><p>Спершу виготов набір у Q. Підлога задає сітку 4 × 4 м, стіни й двері стають на її край. Щоб розібрати споруду й повернути ресурси, натисни V.</p><div class="recipes">${buildingTypes.map(k => button(`build:${k}`, `${labels[k]} <small>Наборів: ${state[k]}</small>`, state[k] ? '' : 'disabled')).join('')}</div><p>Зелений контур показує вільне місце, червоний позначає перешкоду. R — повернути на 90°. B — завершити.</p>${button('upgrade-nearby', 'Поліпшити найближчу стіну або двері')}${button('craft', 'Виготовити набори')}${button('resume', 'Повернутися')}`;
+  if (menuKind === 'build') html = `<h1>Будівництво</h1><p>Спершу виготов набір у Q. Підлога задає сітку 4 × 4 м, стіни й двері стають на її край. Щоб розібрати споруду й повернутити ресурси, натисни V.</p><div class="recipes">${buildingTypes.map(k => button(`build:${k}`, `${labels[k]} <small>Наборів: ${state[k]}</small>`, state[k] ? '' : 'disabled')).join('')}</div><p>Зелений контур показує вільне місце, червоний позначає перешкоду. R — повернути на 90°. B — завершити.</p>${button('upgrade-nearby', 'Поліпшити найближчу стіну або двері')}${button('craft', 'Виготовити набори')}${button('resume', 'Повернутися')}`;
   if (menuKind === 'dead') html = `<div class="eyebrow">ПОДОРОЖ ТРИВАЄ</div><h1>Тебе перемогли</h1><p>${state.spawn ? 'Відродження біля твого ліжка.' : 'Збудуй ліжко й активуй його клавішею E, щоб зберегти місце відродження.'} Інвентар і база зберігаються.</p>${button('respawn', 'Відродитися')}`;
   if (menuKind === 'settings') html = settingsMenu(state.settings, bindingAction);
   if (menuKind === 'map') html = `<h1>Мапа острова</h1>${mapMarkup()}<p>На мапі позначено базу, бункер, село, пристань, кратер, руїни й печеру. Біла крапка показує твоє місце.</p><div class="actions">${button('marker', 'Позначити моє місце')}${button('clear-markers', 'Очистити позначки')}${button('resume', 'Повернутися · M')}</div>`;
@@ -722,6 +730,52 @@ function dismantleTarget() {
   saveGame(); refresh();
 }
 
+const touch = createTouchControls(renderer.domElement, {
+  paused: () => state.paused,
+  press(name) { if (name === 'jump') jump(); else pressGameKey(state.settings.bindings[name]); },
+  primary(down) { mouseDown = down; if (down) action(); },
+  look(dx, dy) { lookBy(dx, dy); },
+});
+function lookBy(dx, dy) {
+  const s = .0022 * state.settings.sensitivity;
+  player.yaw -= dx * s;
+  player.pitch = clamp(player.pitch + dy * s, aiming ? -.68 : -.5, .85);
+}
+function jump() {
+  if (player.ground || player.coyote > 0) {
+    player.vy = 9.2; player.ground = false; player.coyote = 0; player.jumps = 1;
+    audio.play('jump');
+  } else if (player.jumps < 2 && state.stamina >= 6) {
+    player.vy = 10.6; player.jumps = 2;
+    state.stamina = Math.max(0, state.stamina - 6);
+    audio.play('jump');
+  }
+}
+
+document.addEventListener('pointerlockchange', () => {
+  pointer = document.pointerLockElement === renderer.domElement;
+  if (!pointer && !state.paused && !touch.enabled) { mouseDown = false; aiming = false; }
+});
+renderer.domElement.addEventListener('mousedown', e => {
+  if (state.paused) return;
+  if (!pointer && !touch.enabled) {
+    try { renderer.domElement.requestPointerLock?.()?.catch?.(() => {}); } catch {}
+  }
+  if (e.button === 0) { mouseDown = true; action(); }
+  if (e.button === 2) aiming = true;
+});
+window.addEventListener('mouseup', e => {
+  if (e.button === 0) mouseDown = false;
+  if (e.button === 2) aiming = false;
+});
+renderer.domElement.addEventListener('contextmenu', e => e.preventDefault());
+window.addEventListener('mousemove', e => { if (pointer && !state.paused) lookBy(e.movementX, e.movementY); });
+window.addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+window.addEventListener('beforeunload', () => { if (!suppressExitSave && !drawTitle) saveGame(); });
+
 window.addEventListener('keydown', e => {
   if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement) {
     if (e.code === 'Escape' && state.paused) openMenu(drawTitle ? 'start' : 'pause');
@@ -760,400 +814,63 @@ function pressGameKey(code) {
   else if (isKey('rotate', code) && buildType) buildYaw += Math.PI / 2;
   else if (/^Digit[1-8]$/.test(code)) { selected = Number(code.slice(-1)) - 1; refresh(); }
   else if (isKey('use', code)) useSelected();
+  else if (isKey('jump', code)) jump();
   else if (isKey('cycle', code)) cycleWeapon();
   else if (isKey('dismantle', code)) dismantleTarget();
   else if (isKey('torch', code)) { notify(useItem(state, 'torch')); refresh(); }
-  else if (isKey('interact', code)) interact();
-  else if (isKey('jump', code)) {
-    if (player.ground || player.coyote > 0) {
-      if (state.stamina >= 4) {
-        state.stamina -= 4; player.vy = 8.8; player.ground = false; player.coyote = 0; player.jumps = 1;
-      }
-    } else if (player.jumps < 2) {
-      if (state.stamina >= 6) {
-        state.stamina -= 6; player.vy = 12.6; player.jumps = 2; audio.play('jump');
-        notify('Подвійний стрибок!');
-      }
+  else if (isKey('interact', code)) {
+    if (state.cave) {
+      if (player.z < caveZ - 12 && player.x > caveX - 15) { notify(explore(state, 'artifact')); checkQuest(); saveGame(); return; }
+      if (player.x > caveX - 5.5) { state.cave = false; player.x = caveX + 9; player.z = caveZ + 8; player.y = floorAt(player.x, player.z, 50); player.vy = 0; notify('Ти повертаєшся на острів'); }
+      else if (player.x < caveX - 22) { state.caveExplored = true; state.ore += state.caveLoot ? 0 : 5; state.caveLoot = true; checkQuest(); notify('Печеру досліджено · знайдено поклади руди'); }
+      else notify('Досліди західну частину печери. Вихід на сході, бічний прохід на півночі');
+      return;
     }
+    if (expansionUI.interact()) { refresh(); return; }
+    // Check world loot chests!
+    const wChest = worldChests.find(c => Math.hypot(player.x - c.x, player.z - c.z) < 3.6);
+    if (wChest) {
+      if (wChest.cooldown > 0) { notify(`Скриня порожня · поповниться за ${Math.ceil(wChest.cooldown)} с`); return; }
+      const loot = rollChestLoot(state, wChest.tier);
+      wChest.cooldown = 240;
+      wChest.model.scale.y = 0.85;
+      audio.play('loot');
+      notify(`[${loot.rarity}] Знайдено: ${loot.items.map(k => labels[k] || k).join(', ')}`);
+      saveGame(); refresh();
+      return;
+    }
+    const place = nearbyLocation();
+    if (place) {
+      if (place.id === 'radio' && state.rescued) { state.escaped = true; checkQuest(); saveGame(); openMenu('victory'); return; }
+      notify(explore(state, place.id)); checkQuest(); saveGame(); refresh(); return;
+    }
+    const b = state.structures.filter(b => ['door', 'reinforcedDoor', 'chest', 'bed', 'campfire', 'garden'].includes(b.type) && Math.hypot(player.x - b.x, player.z - b.z) < 3.5).sort((a, b) => Math.hypot(player.x - a.x, player.z - a.z) - Math.hypot(player.x - b.x, player.z - b.z))[0];
+    if (b?.type === 'garden') { notify(garden(state, b)); updateGardenModels(); saveGame(); refresh(); return; }
+    if (['door', 'reinforcedDoor'].includes(b?.type)) {
+      if (b.open && insideBox(player.x, player.z, { ...b, halfX: 1.3, halfZ: .7 })) { notify('Відійди від дверного отвору'); return; }
+      b.open = !b.open; buildings.get(b).getObjectByName('door-leaf').rotation.y = b.open ? -Math.PI / 2 : 0; saveGame(); return;
+    }
+    if (b?.type === 'chest') { activeChest = b; openMenu('chest'); return; }
+    if (b?.type === 'bed') {
+      if (state.time >= 20 || state.time < 6) {
+        state.time = 6; state.day++; state.hp = Math.min(100, state.hp + 40); state.temp = 100; state.stamina = 100; state.bleeding = 0;
+        notify('Ти добре відпочив у теплому ліжку. Настав ранок!');
+        saveGame(); refresh(); return;
+      }
+      const spawn = { x: b.x + Math.cos(b.yaw) * 1.7, z: b.z - Math.sin(b.yaw) * 1.7 };
+      if (worldBlocked(spawn.x, spawn.z, floorAt(spawn.x, spawn.z, 50), b)) { notify('Звільни місце біля ліжка для відродження'); return; }
+      state.spawn = spawn; saveGame(); notify('Точку відродження збережено біля ліжка. Уночі натисни E для сну!'); return;
+    }
+    if (b?.type === 'campfire' || nearFire()) { openMenu('fire'); return; }
+    if (atShore()) { openMenu('shore'); return; }
+    if (Math.hypot(player.x - 24, player.z + 12) < 4) { collectWater(); return; }
+    if (Math.hypot(caveX - player.x, caveZ - player.z) < 8) { state.cave = true; player.yaw = Math.PI / 2; player.pitch = .095; player.x = caveX - 16; player.z = caveZ; player.y = caveY - 5; player.vy = 0; notify('Печера · рухайся на захід і натисни E біля покладів. Північний прохід веде до артефакту'); return; }
+    const cache = enemies.find(e => e.cacheOre > 0 && !e.alive && Math.hypot(player.x - e.spawnX, player.z - e.spawnZ) < 4);
+    if (cache) { state.ore += cache.cacheOre; cache.cacheOre = 0; cache.cache.visible = false; notify('Схованка вартового · +3 руди'); return; }
+    action();
   }
 }
 window.addEventListener('keyup', e => keys.delete(e.code));
-window.addEventListener('blur', () => { keys.clear(); mouseDown = false; aiming = false; if (!state.paused) openMenu('pause'); });
-document.addEventListener('visibilitychange', () => { if (document.hidden && !state.paused) openMenu('pause'); });
-document.addEventListener('pointerlockchange', () => {
-  const locked = document.pointerLockElement === renderer.domElement;
-  if (pointer && !locked) { mouseDown = false; aiming = false; if (!state.paused) openMenu('pause'); }
-  pointer = locked;
-});
-document.addEventListener('pointerlockerror', () => {});
-function look(dx, dy) {
-  const sensitivity = state.settings.sensitivity * (aiming ? .55 : 1);
-  player.yaw -= dx * .0023 * sensitivity;
-  player.pitch = clamp(player.pitch + dy * .0018 * sensitivity, aiming ? -.7 : -.16, .9);
-}
-document.addEventListener('mousemove', e => {
-  if (!state.paused && (pointer || (e.buttons & 2))) look(e.movementX, e.movementY);
-});
-function primary(down) {
-  if (down && buildType) { placeBuilding(); return; }
-  mouseDown = down;
-  if (down) action();
-}
-const touch = createTouchControls(renderer.domElement, {
-  paused: () => state.paused,
-  press: action => pressGameKey(state.settings.bindings[action]),
-  primary,
-  look,
-});
-renderer.domElement.addEventListener('contextmenu', e => e.preventDefault());
-renderer.domElement.addEventListener('mousedown', e => {
-  if (state.paused) return;
-  if (!pointer) { try { const p = renderer.domElement.requestPointerLock?.(); if (p?.catch) p.catch(() => {}); } catch {} }
-  if (e.button === 2) { if (!buildType) aiming = true; return; }
-  if (e.button !== 0) return;
-  primary(true);
-});
-window.addEventListener('mouseup', e => {
-  if (e.button === 0) mouseDown = false;
-  if (e.button === 2) aiming = false;
-});
-window.addEventListener('wheel', e => { if (!state.paused && !aiming) player.dist = clamp(player.dist + e.deltaY * .009, 3, 14); });
-window.addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
-window.addEventListener('pagehide', () => { if (!drawTitle && state.hp > 0 && !suppressExitSave) saveGame(); });
-
-// Raycast target helper (checks enemies, animals, terrain, buildings, trees, rocks)
-const aimRaycaster = new THREE.Raycaster();
-function getCrosshairTargetPoint(range = 100) {
-  aimRaycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
-  const enemyGroups = enemies.filter(e => e.alive).map(e => e.group);
-  const worldTargets = [...enemyGroups, ...buildings.values()];
-  if (!state.cave) worldTargets.push(island, trunk, stones);
-  aimRaycaster.far = range;
-  const hits = aimRaycaster.intersectObjects(worldTargets, true);
-  let enemyHit = null;
-  for (const h of hits) {
-    if (h.distance > range) break;
-    let node = h.object;
-    while (node && node.parent && node.parent !== scene) node = node.parent;
-    const isEnemy = enemyGroups.includes(node);
-    if (isEnemy) { enemyHit = h.object; return { point: h.point, enemyMesh: enemyHit }; }
-    return { point: h.point, enemyMesh: null };
-  }
-  return { point: aimRaycaster.ray.origin.clone().add(aimRaycaster.ray.direction.clone().multiplyScalar(range)), enemyMesh: null };
-}
-
-function getMeleeHit(reach = 5.4) {
-  aimRaycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
-  const objects = [...enemies.filter(e => e.alive).map(e => e.group), ...buildings.values()];
-  if (!state.cave) objects.push(trunk, crowns, stones);
-  aimRaycaster.far = player.dist + reach + 6;
-  const hits = aimRaycaster.intersectObjects(objects, true);
-  for (const hit of hits) {
-    const pointDist = Math.hypot(hit.point.x - player.x, hit.point.z - player.z);
-    if (pointDist > reach || Math.abs(hit.point.y - (player.y + 1.2)) > 4.5) continue;
-    if (hit.object === trunk || hit.object === crowns) {
-      const tree = trees[hit.instanceId];
-      if (tree?.alive) return { kind: 'gather', target: tree };
-      continue;
-    }
-    if (hit.object === stones) {
-      const rock = rocks.find(r => r.index === hit.instanceId);
-      if (rock) return { kind: 'gather', target: rock };
-      continue;
-    }
-    let node = hit.object;
-    while (node && node.parent && node.parent !== scene) node = node.parent;
-    const enemy = enemies.find(e => e.alive && e.group === node);
-    if (enemy) return { kind: 'enemy', target: enemy };
-    for (const [record, model] of buildings) {
-      if (model === node) return { kind: 'structure', target: record };
-    }
-  }
-  return null;
-}
-
-function closestTarget(range = 5.0) {
-  const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw); let best = null, bd = range;
-  if (state.cave) return null;
-  const candidates = [...nearbyGrid(treeGrid, player.x, player.z), ...nearbyGrid(rockGrid, player.x, player.z), ...enemies.filter(e => e.alive)];
-  for (const t of candidates) {
-    const dx = t.x - player.x, dz = t.z - player.z, d = Math.hypot(dx, dz);
-    const effDist = Math.max(0, d - (t.radius || 0));
-    if (effDist < bd && (d < 2.2 || (dx * fx + dz * fz) / Math.max(d, .01) > .25)) { best = t; bd = effDist; }
-  }
-  return best;
-}
-function closestStructure(range = 4.5) {
-  const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw); let best = null, bd = range;
-  for (const b of state.structures) {
-    const boxes = buildingBoxes(b);
-    const points = boxes.length ? boxes.map(box => ({ x: box.x, z: box.z, r: Math.max(box.halfX, box.halfZ) })) : [{ x: b.x, z: b.z, r: 1.8 }];
-    for (const pt of points) {
-      const dx = pt.x - player.x, dz = pt.z - player.z, d = Math.hypot(dx, dz), effDist = Math.max(0, d - pt.r);
-      if (effDist < bd && (d < 2.4 || (dx * fx + dz * fz) / Math.max(d, .01) > .2)) { best = b; bd = effDist; }
-    }
-  }
-  return best;
-}
-
-function gather(t) {
-  const rock = t.id.startsWith('rock'), tool = state.equipped;
-  const dmg = rock
-    ? (tool === 'pickaxe' ? (state.ironPickaxe ? 4 : 2) : tool === 'crystalAxe' ? 3 : 1)
-    : (tool === 'crystalAxe' ? 5 : tool === 'axe' ? (state.ironAxe ? 5 : 3) : 1);
-  t.hp -= dmg;
-  animations.environment.hit(t, rock ? 'stone' : 'tree', t.hp <= 0);
-  if (t.hp <= 0) {
-    state.harvested.push(t.id);
-    const bonus = Math.floor(level(state, 'mining') / 2) + (state.difficulty === 'peaceful' ? (rock ? 2 : 3) : 0);
-    if (rock) {
-      state.stone += 2 + bonus; state.gatheredStone += 2 + bonus;
-      const ore = tool === 'pickaxe' || tool === 'crystalAxe' ? 2 : 1;
-      state.ore += ore;
-      rocks.splice(rocks.indexOf(t), 1);
-      rebuildSpatialGrid();
-      notify(`+${2 + bonus} каменю · +${ore} руди`);
-    } else {
-      state.wood += 3 + bonus; state.gatheredWood += 3 + bonus; state.berries++;
-      t.alive = false;
-      rebuildSpatialGrid();
-      notify(`+${3 + bonus} деревини · +1 ягода`);
-    }
-    gainSkill(state, 'mining', 2);
-    checkQuest(); refresh();
-  } else {
-    notify(`${rock ? 'Камінь' : 'Деревина'}: міцність ${t.hp}/${rock ? 4 : 5}`);
-  }
-}
-
-function damageEnemy(e, amount) {
-  e.hp -= amount * (e.isAnimal ? 1 + level(state, 'hunting') * .12 : 1); animations.enemies.get(e).hit(); audio.play('hit');
-  if (e.hp <= 0) {
-    e.alive = false;
-    e.respawn = e.isBoss ? 240 : e.isAnimal ? 95 : 100;
-    if (e.isBoss) {
-      if (e.bossType === 'golem') { state.golemDefeated = true; checkQuest(); saveGame(); }
-      state.meat += 4; state.ore += 8; state.bullets += 20; state.medkit += 1;
-      let rareMsg = '';
-      if (!state.pistol) { state.pistol = 1; rareMsg = 'ПІСТОЛЕТ'; }
-      else if (!state.shotgun) { state.shotgun = 1; rareMsg = 'ДРОБОВИК'; animations.environment.loot('shotgun', e); }
-      else if (!state.rifle) { state.rifle = 1; rareMsg = 'ШТУРМОВА ГВИНТІВКА'; animations.environment.loot('rifle', e); }
-      else if (!state.heavyArmor) { state.heavyArmor = 1; rareMsg = 'ВАЖКА БРОНЯ'; }
-      else if (!state.exoArmor) { state.exoArmor = 1; rareMsg = 'ЕКЗОБРОНЯ (−85% шкоди)'; animations.environment.loot('exoArmor', e); }
-      else if (!state.crystalAxe) { state.crystalAxe = 1; rareMsg = 'КРИШТАЛЕВА СОКИРА'; animations.environment.loot('crystalAxe', e); }
-      notify(`БОС [${e.name}] ПЕРЕМОЖЕНИЙ! ${rareMsg ? `Отримано: ${rareMsg} + ` : ''}+20 набоїв, +1 аптечка, +8 руди!`);
-      animations.environment.loot('bullets', e); animations.environment.loot('ore', e); animations.environment.loot('medkit', e);
-    } else if (e.isAnimal) {
-      gainSkill(state, 'hunting', 4);
-      const m = e.type === 'bird' ? 1 : e.type === 'deer' ? 3 : 2;
-      state.meat += m;
-      animations.environment.loot('meat', e);
-      if (e.type !== 'bird') { state.leather++; animations.environment.loot('leather', e); }
-      notify(`${e.name} здобуто · +${m} м’яса${e.type === 'bird' ? '' : ' · +1 шкура'}`);
-    } else if (e.type === 'scout') {
-      const b = Math.floor(rand(2, 5)); state.bullets += b; state.berries += 2;
-      animations.environment.loot('bullets', e); animations.environment.loot('berries', e);
-      notify(`Розвідника переможено · +${b} набої · +2 ягоди`);
-    } else if (e.type === 'warrior') {
-      const b = Math.floor(rand(3, 6)); state.meat++; state.ore++; state.bullets += b; state.scrap++;
-      animations.environment.loot('meat', e); animations.environment.loot('bullets', e);
-      notify(`Воїна переможено · +1 руда · +1 брухт · +${b} набої`);
-    } else if (e.type === 'berserker') {
-      const b = Math.floor(rand(4, 8)); state.meat += 2; state.ore += 3; state.bullets += b; state.bandage++;
-      animations.environment.loot('meat', e); animations.environment.loot('bullets', e); animations.environment.loot('bandage', e);
-      notify(`Берсерка переможено · +3 руди · +1 бинт · +${b} набоїв`);
-    } else if (e.type === 'shaman') {
-      const b = Math.floor(rand(3, 6)); state.arrows += 4; state.ore += 2; state.bullets += b;
-      animations.environment.loot('bullets', e); animations.environment.loot('ore', e);
-      notify(`Шамана переможено · +4 стріли · +2 руди · +${b} набої`);
-    } else if (e.type === 'sniper') {
-      const b = Math.floor(rand(6, 11)); state.bullets += b; state.scrap += 2; state.cannedFood++;
-      animations.environment.loot('bullets', e); animations.environment.loot('scrap', e);
-      notify(`Мародера переможено · +${b} набоїв · +2 брухту · +1 консерви`);
-    } else if (e.type === 'stalker') {
-      const b = Math.floor(rand(4, 7)); state.bullets += b; state.leather++; state.ore += 2;
-      animations.environment.loot('bullets', e); animations.environment.loot('ore', e);
-      notify(`Нічного мисливця переможено · +${b} набоїв · +2 руди`);
-    }
-    refresh();
-  }
-}
-
-function blockedLine(from, to) {
-  if (state.cave) return false;
-  const boxes = [...solidBoxes, ...state.structures.flatMap(buildingBoxes)];
-  return boxes.some(box => [.2, .4, .6, .8].some(t => insideBox(from.x + (to.x - from.x) * t, from.z + (to.z - from.z) * t, box, .08)));
-}
-
-function breakStructure(struct, tool) {
-  if (struct.hp === undefined) struct.hp = structureMaxHp(struct.type);
-  const dmg = tool === 'crystalAxe' ? 6 : tool === 'axe' || tool === 'pickaxe' ? 4 : tool === 'spear' ? 2 : 1;
-  struct.hp -= dmg;
-  if (struct.hp <= 0) {
-    const model = buildings.get(struct);
-    if (model) scene.remove(model);
-    buildings.delete(struct);
-    const idx = state.structures.indexOf(struct);
-    if (idx !== -1) state.structures.splice(idx, 1);
-    const refund = dismantleRefund(struct.type, recipes);
-    for (const [k, v] of Object.entries(refund)) state[k] += Math.max(1, Math.floor(v / 2));
-    audio.play('build');
-    notify(`Споруда (${labels[struct.type] || 'стіна'}) зруйнована!`);
-    checkQuest(); refresh();
-  } else {
-    notify(`${labels[struct.type] || 'Споруда'}: міцність ${struct.hp}/${structureMaxHp(struct.type)}`);
-  }
-}
-
-function fireGun(tool) {
-  if (!state.bullets) { audio.play('empty'); notify('Немає набоїв. Їх можна знайти після бою або виготовити біля багаття!'); return; }
-  state.bullets--;
-  const isShotgun = tool === 'shotgun', isRifle = tool === 'rifle';
-  audio.play(isShotgun ? 'shotgun' : isRifle ? 'rifle' : 'shoot');
-  fpWeapon.recoil(isShotgun ? 1.4 : isRifle ? 0.65 : 0.9);
-  recoilPitch = Math.min(.14, recoilPitch + (isShotgun ? .055 : isRifle ? .018 : .026));
-  crossEl.classList.add('fired');
-  setTimeout(() => crossEl.classList.remove('fired'), 110);
-
-  muzzleLight.position.set(player.x - Math.sin(player.yaw) * .6, player.y + 1.5, player.z - Math.cos(player.yaw) * .6);
-  muzzleLight.intensity = isShotgun ? 32 : 24;
-
-  const { point: aimTargetPoint } = getCrosshairTargetPoint(100);
-  const muzzleOrigin = aimBlend > 0.55
-    ? camera.position.clone().add(new THREE.Vector3(0, -0.06, 0))
-    : new THREE.Vector3(player.x - Math.sin(player.yaw) * .4, player.y + 1.45, player.z - Math.cos(player.yaw) * .4);
-  const baseDir = aimTargetPoint.clone().sub(muzzleOrigin).normalize();
-
-  const pellets = isShotgun ? 6 : 1;
-  const spread = isShotgun ? 0.065 : aiming ? 0.004 : 0.015;
-  const damage = isShotgun ? 8 : isRifle ? 16 : 20;
-  const speed = isRifle ? 115 : isShotgun ? 85 : 98;
-
-  for (let i = 0; i < pellets; i++) {
-    const dir = baseDir.clone();
-    dir.x += (Math.random() - .5) * spread;
-    dir.y += (Math.random() - .5) * spread;
-    dir.z += (Math.random() - .5) * spread;
-    dir.normalize();
-    const bullet = new THREE.Mesh(sharedBulletGeo, sharedBulletMat);
-    bullet.position.copy(muzzleOrigin);
-    bullet.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
-    scene.add(bullet);
-    projectiles.push({ mesh: bullet, direction: dir, life: isShotgun ? .7 : 1.2, damage, speed });
-  }
-  refresh();
-}
-
-function action() {
-  if (hitCooldown > 0 || state.paused || state.hp <= 0) return;
-  const tool = state.equipped;
-  if (tool !== 'hands' && (state.durability[tool] ?? 100) <= 0) { hitCooldown = 1; notify('Спорядження зламано. Ремонт біля верстака'); return; }
-  hitCooldown = tool === 'rifle' ? .14 : tool === 'pistol' ? .28 : tool === 'shotgun' ? .75 : tool === 'bow' ? .82 : (tool === 'axe' || tool === 'pickaxe' || tool === 'crystalAxe') ? .40 : tool === 'spear' ? .52 : .55;
-  if (['pistol', 'shotgun', 'rifle'].includes(tool) && !state.bullets) { fireGun(tool); return; }
-  if (tool === 'bow' && !state.arrows) { audio.play('empty'); notify('Немає стріл. Виготов їх у Q'); return; }
-  const warning = wearTool(state, tool); if (warning) notify(warning);
-  animations.player.strike();
-
-  if (['pistol', 'shotgun', 'rifle'].includes(tool)) { fireGun(tool); return; }
-
-  if (tool === 'bow') {
-    if (!state.arrows) { audio.play('empty'); notify('Немає стріл. Виготов їх у Q'); return; }
-    state.arrows--; audio.play('bow');
-    fpWeapon.recoil(0.7);
-    crossEl.classList.add('fired'); setTimeout(() => crossEl.classList.remove('fired'), 120);
-    const { point: aimTargetPoint } = getCrosshairTargetPoint(85);
-    const muzzlePos = aimBlend > 0.55 ? camera.position.clone() : new THREE.Vector3(player.x, player.y + 1.5, player.z);
-    const direction = aimTargetPoint.clone().sub(muzzlePos).normalize();
-    const arrow = new THREE.Mesh(sharedArrowGeo, sharedArrowMat);
-    arrow.position.copy(muzzlePos);
-    arrow.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction);
-    scene.add(arrow);
-    projectiles.push({ mesh: arrow, direction, life: 1.6, damage: 9, speed: 38 });
-    refresh();
-    return;
-  }
-
-  audio.play('hit');
-  fpWeapon.recoil(0.6);
-  const reach = tool === 'spear' ? 6.0 : 5.4;
-  const rayHit = getMeleeHit(reach);
-  if (rayHit) {
-    if (rayHit.kind === 'structure') { breakStructure(rayHit.target, tool); return; }
-    if (rayHit.kind === 'enemy') {
-      const dmg = tool === 'crystalAxe' ? 7 : tool === 'spear' ? 4 : tool === 'axe' ? (state.ironAxe ? 5 : 3) : tool === 'pickaxe' ? (state.ironPickaxe ? 4 : 2) : 1;
-      damageEnemy(rayHit.target, dmg);
-      return;
-    }
-    if (rayHit.kind === 'gather') { gather(rayHit.target); return; }
-  }
-
-  const target = closestTarget(reach);
-  if (target) {
-    if (enemies.includes(target)) {
-      if (blockedLine(player, target)) { notify('Перешкода закриває ціль'); return; }
-      const dmg = tool === 'crystalAxe' ? 7 : tool === 'spear' ? 4 : tool === 'axe' ? (state.ironAxe ? 5 : 3) : tool === 'pickaxe' ? (state.ironPickaxe ? 4 : 2) : 1;
-      damageEnemy(target, dmg);
-    } else {
-      gather(target);
-    }
-    return;
-  }
-
-  const struct = closestStructure(4.5);
-  if (struct) breakStructure(struct, tool);
-}
-
-function interact() {
-  if (state.cave) {
-    if (player.z < caveZ - 12 && player.x > caveX - 15) { notify(explore(state, 'artifact')); checkQuest(); saveGame(); return; }
-    if (player.x > caveX - 5.5) { state.cave = false; player.x = caveX + 9; player.z = caveZ + 8; player.y = floorAt(player.x, player.z, 50); player.vy = 0; notify('Ти повертаєшся на острів'); }
-    else if (player.x < caveX - 22) { state.caveExplored = true; state.ore += state.caveLoot ? 0 : 5; state.caveLoot = true; checkQuest(); notify('Печеру досліджено · знайдено поклади руди'); }
-    else notify('Досліди західну частину печери. Вихід на сході, бічний прохід на півночі');
-    return;
-  }
-  if (expansionUI.interact()) { refresh(); return; }
-  // Check world loot chests!
-  const wChest = worldChests.find(c => Math.hypot(player.x - c.x, player.z - c.z) < 3.6);
-  if (wChest) {
-    if (wChest.cooldown > 0) { notify(`Скриня порожня · поповниться за ${Math.ceil(wChest.cooldown)} с`); return; }
-    const loot = rollChestLoot(state, wChest.tier);
-    wChest.cooldown = 240;
-    wChest.model.scale.y = 0.85;
-    audio.play('loot');
-    notify(`[${loot.rarity}] Знайдено: ${loot.items.map(k => labels[k] || k).join(', ')}`);
-    saveGame(); refresh();
-    return;
-  }
-  const place = nearbyLocation();
-  if (place) {
-    if (place.id === 'radio' && state.rescued) { state.escaped = true; checkQuest(); saveGame(); openMenu('victory'); return; }
-    notify(explore(state, place.id)); checkQuest(); saveGame(); refresh(); return;
-  }
-  const b = state.structures.filter(b => ['door', 'reinforcedDoor', 'chest', 'bed', 'campfire', 'garden'].includes(b.type) && Math.hypot(player.x - b.x, player.z - b.z) < 3.5).sort((a, b) => Math.hypot(player.x - a.x, player.z - a.z) - Math.hypot(player.x - b.x, player.z - b.z))[0];
-  if (b?.type === 'garden') { notify(garden(state, b)); updateGardenModels(); saveGame(); refresh(); return; }
-  if (['door', 'reinforcedDoor'].includes(b?.type)) {
-    if (b.open && insideBox(player.x, player.z, { ...b, halfX: 1.3, halfZ: .7 })) { notify('Відійди від дверного отвору'); return; }
-    b.open = !b.open; buildings.get(b).getObjectByName('door-leaf').rotation.y = b.open ? -Math.PI / 2 : 0; saveGame(); return;
-  }
-  if (b?.type === 'chest') { activeChest = b; openMenu('chest'); return; }
-  if (b?.type === 'bed') {
-    if (state.time >= 20 || state.time < 6) {
-      state.time = 6; state.day++; state.hp = Math.min(100, state.hp + 40); state.temp = 100; state.stamina = 100; state.bleeding = 0;
-      notify('Ти добре відпочив у теплому ліжку. Настав ранок!');
-      saveGame(); refresh(); return;
-    }
-    const spawn = { x: b.x + Math.cos(b.yaw) * 1.7, z: b.z - Math.sin(b.yaw) * 1.7 };
-    if (worldBlocked(spawn.x, spawn.z, floorAt(spawn.x, spawn.z, 50), b)) { notify('Звільни місце біля ліжка для відродження'); return; }
-    state.spawn = spawn; saveGame(); notify('Точку відродження збережено біля ліжка. Уночі натисни E для сну!'); return;
-  }
-  if (b?.type === 'campfire' || nearFire()) { openMenu('fire'); return; }
-  if (atShore()) { openMenu('shore'); return; }
-  if (Math.hypot(player.x - 24, player.z + 12) < 4) { collectWater(); return; }
-  if (Math.hypot(caveX - player.x, caveZ - player.z) < 8) { state.cave = true; player.yaw = Math.PI / 2; player.pitch = .095; player.x = caveX - 16; player.z = caveZ; player.y = caveY - 5; player.vy = 0; notify('Печера · рухайся на захід і натисни E біля покладів. Північний прохід веде до артефакту'); return; }
-  const cache = enemies.find(e => e.cacheOre > 0 && !e.alive && Math.hypot(player.x - e.spawnX, player.z - e.spawnZ) < 4);
-  if (cache) { state.ore += cache.cacheOre; cache.cacheOre = 0; cache.cache.visible = false; notify('Схованка вартового · +3 руди'); return; }
-  action();
-}
 
 function updateProjectiles(dt) {
   for (let i = projectiles.length - 1; i >= 0; i--) {
@@ -1364,6 +1081,244 @@ function updateEnemies(dt) {
     e.group.position.set(e.x, ground(e.x, e.z), e.z);
     if (!isFar) animations.enemies.get(e).update(stepDt, { speed: Math.hypot(e.x - ox, e.z - oz) / Math.max(.001, stepDt) });
   }
+}
+
+const aimRaycaster = new THREE.Raycaster(), aimCenter = new THREE.Vector2(0, 0);
+const lootVisualKinds = new Set(['wood', 'stone', 'ore', 'berries', 'meat', 'bullets', 'pistol', 'heavyArmor', 'shotgun', 'rifle', 'medkit', 'bandage', 'scrap', 'cannedFood', 'leather', 'crystalAxe', 'exoArmor', 'axe', 'pickaxe', 'spear', 'bow']);
+
+function blockedLine(a, b) {
+  for (let i = 1; i <= 5; i++) {
+    const t = i / 6, x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t;
+    if (state.structures.some(s => buildingBoxes(s).some(box => insideBox(x, z, box, .2)))) return true;
+    if (solidBoxes.some(box => insideBox(x, z, box, .15))) return true;
+  }
+  return false;
+}
+function closestTarget(range) {
+  if (state.cave) return null;
+  let best = null, bestD = range;
+  for (const t of nearbyGrid(treeGrid, player.x, player.z)) {
+    if (!t.alive) continue;
+    const d = Math.hypot(t.x - player.x, t.z - player.z) - t.radius;
+    if (d < bestD) { bestD = d; best = t; }
+  }
+  for (const r of nearbyGrid(rockGrid, player.x, player.z)) {
+    const d = Math.hypot(r.x - player.x, r.z - player.z) - r.radius;
+    if (d < bestD) { bestD = d; best = r; }
+  }
+  return best;
+}
+function closestStructure(range) {
+  return state.structures
+    .filter(b => Math.hypot(b.x - player.x, b.z - player.z) < range)
+    .sort((a, b) => Math.hypot(a.x - player.x, a.z - player.z) - Math.hypot(b.x - player.x, b.z - player.z))[0] || null;
+}
+function getCrosshairTargetPoint(maxDist = 85) {
+  aimRaycaster.setFromCamera(aimCenter, camera);
+  aimRaycaster.far = maxDist;
+  const enemyGroups = [];
+  for (const e of enemies) if (e.alive && e.group.visible) enemyGroups.push(e.group);
+  const enemyHits = enemyGroups.length ? aimRaycaster.intersectObjects(enemyGroups, true) : [];
+  let hitEnemy = null, enemyDist = Infinity, enemyPoint = null;
+  if (enemyHits.length) {
+    let root = enemyHits[0].object;
+    while (root.parent && root.parent !== scene) root = root.parent;
+    hitEnemy = enemies.find(e => e.group === root) || null;
+    if (hitEnemy) { enemyDist = enemyHits[0].distance; enemyPoint = enemyHits[0].point; }
+  }
+  const worldObjects = state.cave ? [minerals] : [island, ...buildings.values()];
+  const worldHits = aimRaycaster.intersectObjects(worldObjects, true);
+  if (enemyPoint && (!worldHits.length || enemyDist <= worldHits[0].distance)) {
+    return { point: enemyPoint, enemyMesh: hitEnemy, distance: enemyDist };
+  }
+  if (worldHits.length) return { point: worldHits[0].point, enemyMesh: null, distance: worldHits[0].distance };
+  return { point: aimRaycaster.ray.origin.clone().addScaledVector(aimRaycaster.ray.direction, maxDist), enemyMesh: null, distance: maxDist };
+}
+function getMeleeHit(range = 4.2) {
+  const sin = Math.sin(player.yaw), cos = Math.cos(player.yaw);
+  const fx = -sin, fz = -cos;
+  let best = null, bestScore = Infinity;
+  const check = (kind, target, x, z, radius = 0, maxR = range) => {
+    const dx = x - player.x, dz = z - player.z, dist = Math.hypot(dx, dz) - radius;
+    if (dist > maxR || dist < -.6) return;
+    const dot = dist <= .7 ? 1 : (dx * fx + dz * fz) / Math.max(.001, Math.hypot(dx, dz));
+    if (dot < .35) return;
+    const score = Math.max(.1, dist) / Math.max(.4, dot);
+    if (score < bestScore) { bestScore = score; best = { kind, target, dist }; }
+  };
+  for (const e of enemies) if (e.alive) check('enemy', e, e.x, e.z, e.isBoss ? 1.4 : .5, range);
+  for (const b of state.structures) check('structure', b, b.x, b.z, .6, range + .5);
+  if (!state.cave) {
+    for (const t of nearbyGrid(treeGrid, player.x, player.z)) if (t.alive) check('tree', t, t.x, t.z, t.radius, range);
+    for (const r of nearbyGrid(rockGrid, player.x, player.z)) check('rock', r, r.x, r.z, r.radius, range);
+  }
+  return best;
+}
+function damageEnemy(enemy, amount) {
+  if (!enemy || !enemy.alive) return;
+  const dmg = enemy.isAnimal ? amount * (1 + level(state, 'hunting') * .15) : amount;
+  enemy.hp -= dmg;
+  animations.enemies.get(enemy)?.hit?.();
+  audio.play('hit');
+  if (enemy.hp > 0) return;
+
+  enemy.alive = false;
+  enemy.hp = 0;
+  enemy.respawn = enemy.isBoss ? 180 : 90;
+  if (enemy.isAnimal) gainSkill(state, 'hunting', 4);
+  const loot = rollEnemyDrops(state, enemy);
+  let spawned = 0;
+  for (const d of loot.drops) {
+    if (spawned < 3 && lootVisualKinds.has(d.key)) {
+      animations.environment.loot(d.key, enemy);
+      spawned++;
+    }
+  }
+  const dropText = loot.drops.map(d => `${labels[d.key] || d.key}${d.amount > 1 ? ` ×${d.amount}` : ''}`).join(', ');
+  if (enemy.isBoss) {
+    audio.play('quest');
+    notify(`Боса переможено (${enemy.name})! Здобуто: ${dropText}`);
+  } else if (loot.weapon || loot.bullets > 0) {
+    audio.play('loot');
+    notify(`${enemy.name} переможено · Здобуто: ${dropText}`);
+  } else if (dropText) {
+    audio.play('loot');
+    notify(`${enemy.name} · +${dropText}`);
+  }
+  checkQuest();
+  saveGame();
+  refresh();
+}
+function action() {
+  if (state.paused || menuKind) return;
+  if (buildType) { placeBuilding(); mouseDown = false; return; }
+  if (hitCooldown > 0) return;
+
+  const eq = state.equipped;
+  const isGun = ['pistol', 'shotgun', 'rifle'].includes(eq);
+  const isRanged = isGun || eq === 'bow';
+  if (eq !== 'hands' && (state.durability[eq] ?? 100) <= 0) {
+    notify('Спорядження зламано! Відремонтуй його біля верстака');
+    hitCooldown = .45;
+    return;
+  }
+
+  if (isRanged) {
+    const ammoKey = eq === 'bow' ? 'arrows' : 'bullets';
+    if (!state[ammoKey]) {
+      audio.play('empty');
+      notify(eq === 'bow' ? 'Немає стріл! Виготов у меню Q' : 'Немає набоїв!');
+      hitCooldown = .4;
+      return;
+    }
+    state[ammoKey]--;
+    const wearMsg = wearTool(state, eq);
+    if (wearMsg) notify(wearMsg);
+    hitCooldown = eq === 'rifle' ? .14 : eq === 'shotgun' ? .72 : eq === 'pistol' ? .34 : .55;
+    recoilPitch = Math.min(.22, recoilPitch + (eq === 'shotgun' ? .1 : eq === 'rifle' ? .038 : .06));
+    fpWeapon.recoil(eq === 'shotgun' ? 1.4 : eq === 'rifle' ? .65 : .95);
+    animations.player.strike();
+    audio.play(eq === 'pistol' ? 'shoot' : eq);
+
+    const target = getCrosshairTargetPoint(95).point;
+    const origin = aimBlend > .5
+      ? camera.position.clone().add(new THREE.Vector3(0, -.08, 0))
+      : new THREE.Vector3(player.x, player.y + 1.55, player.z);
+    const baseDir = target.clone().sub(origin).normalize();
+    if (isGun) {
+      muzzleLight.position.copy(origin).addScaledVector(baseDir, .6);
+      muzzleLight.intensity = 16;
+    }
+    const pellets = eq === 'shotgun' ? 5 : 1;
+    const spread = eq === 'shotgun' ? .075 : aimBlend > .5 ? .004 : .018;
+    const damage = eq === 'rifle' ? 11 : eq === 'shotgun' ? 5 : eq === 'pistol' ? 9 : 8;
+    const speed = eq === 'bow' ? 42 : 76;
+    for (let i = 0; i < pellets; i++) {
+      const dir = baseDir.clone();
+      if (spread > 0) {
+        dir.x += (Math.random() - .5) * spread;
+        dir.y += (Math.random() - .5) * spread;
+        dir.z += (Math.random() - .5) * spread;
+        dir.normalize();
+      }
+      const proj = new THREE.Mesh(eq === 'bow' ? sharedArrowGeo : sharedBulletGeo, eq === 'bow' ? sharedArrowMat : sharedBulletMat);
+      proj.position.copy(origin).addScaledVector(dir, .55);
+      proj.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+      scene.add(proj);
+      projectiles.push({ mesh: proj, direction: dir, life: 1.8, isEnemy: false, damage, speed });
+    }
+    refresh();
+    return;
+  }
+
+  hitCooldown = eq === 'spear' || eq === 'crystalAxe' ? .34 : .44;
+  animations.player.strike();
+  const hit = getMeleeHit(eq === 'spear' ? 4.4 : 3.6);
+  if (!hit) { audio.play('use'); return; }
+
+  if (hit.kind === 'enemy') {
+    const meleeDmg = eq === 'crystalAxe' ? 14 : eq === 'spear' ? 10 : eq === 'axe' ? 7 : eq === 'pickaxe' ? 6 : 3;
+    const wearMsg = wearTool(state, eq);
+    if (wearMsg) notify(wearMsg);
+    damageEnemy(hit.target, meleeDmg);
+    return;
+  }
+
+  if (hit.kind === 'tree') {
+    const t = hit.target;
+    const power = eq === 'crystalAxe' ? 3 : eq === 'axe' ? (state.ironAxe ? 2.5 : 2) : eq === 'spear' || eq === 'pickaxe' ? 1 : .6;
+    t.hp -= power;
+    const wearMsg = wearTool(state, eq);
+    if (wearMsg) notify(wearMsg);
+    const dead = t.hp <= 0;
+    animations.environment.hit(t, 'tree', dead);
+    audio.play('hit');
+    if (dead) {
+      t.alive = false;
+      trunk.setMatrixAt(t.index, hiddenMatrix);
+      crowns.setMatrixAt(t.index, hiddenMatrix);
+      trunk.instanceMatrix.needsUpdate = crowns.instanceMatrix.needsUpdate = true;
+      rebuildSpatialGrid();
+      if (!state.harvested.includes(t.id)) state.harvested.push(t.id);
+      const bonus = eq === 'crystalAxe' ? 2 : eq === 'axe' ? 1 : 0;
+      const gain = (2 + bonus + Math.floor(level(state, 'mining') / 2)) * difficultyRules[state.difficulty].yield;
+      state.wood += gain; state.gatheredWood += gain;
+      gainSkill(state, 'mining', 2);
+      if (Math.random() < .35) state.seeds++;
+      checkQuest(); saveGame(); refresh();
+    }
+    return;
+  }
+
+  if (hit.kind === 'rock') {
+    const r = hit.target;
+    const power = eq === 'pickaxe' ? (state.ironPickaxe ? 2.5 : 2) : eq === 'crystalAxe' ? 2 : eq === 'axe' ? 1 : .5;
+    r.hp -= power;
+    const wearMsg = wearTool(state, eq);
+    if (wearMsg) notify(wearMsg);
+    const dead = r.hp <= 0;
+    animations.environment.hit(r, 'stone', dead);
+    audio.play('hit');
+    if (dead) {
+      stones.setMatrixAt(r.index, hiddenMatrix);
+      stones.instanceMatrix.needsUpdate = true;
+      const idx = rocks.indexOf(r);
+      if (idx !== -1) rocks.splice(idx, 1);
+      rebuildSpatialGrid();
+      if (!state.harvested.includes(r.id)) state.harvested.push(r.id);
+      const gain = (2 + (eq === 'pickaxe' ? 1 : 0) + Math.floor(level(state, 'mining') / 2)) * difficultyRules[state.difficulty].yield;
+      state.stone += gain; state.gatheredStone += gain;
+      if (eq === 'pickaxe' || Math.random() < .45) {
+        const oreGain = eq === 'pickaxe' ? 2 : 1;
+        state.ore += oreGain;
+        notify(`+${gain} каменю, +${oreGain} руди`);
+      }
+      gainSkill(state, 'mining', 2);
+      checkQuest(); saveGame(); refresh();
+    }
+    return;
+  }
+  audio.play('use');
 }
 
 const follow = createFollowCamera(camera, {
