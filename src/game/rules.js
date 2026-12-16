@@ -62,7 +62,7 @@ export function createState() {
     paused: true, cave: false, torchOn: false, equipped: 'hands', quest: 0,
     gatheredWood: 0, gatheredStone: 0, nightDay: 0, caveExplored: false,
     fishing: 0, ruinsExplored: false, golemDefeated: false, signalSent: false, rescued: false, escaped: false, rescueTimer: 0,
-    spawn: null, markers: [], structures: [], harvested: [], enemyState: [], seed: 1,
+    spawn: null, markers: [], structures: [], harvested: [], enemyState: [], seed: 1, grove: true,
     settings: { volume: .35, sensitivity: 1, quality: 'medium', language: 'ru', bindings: loadBindings() } };
 }
 
@@ -257,6 +257,8 @@ export function loadSave(raw) {
     const data = JSON.parse(raw), source = data.state;
     if (!source || typeof source !== 'object' || Array.isArray(source)) return null;
     const state = createState();
+    // Original islands can have buildings in the former spawn clearing.
+    state.grove = source.grove === true;
     for (const key of Object.keys(labels)) {
       if (Number.isFinite(source[key])) state[key] = clamp(Math.floor(source[key]), 0, 100000);
       if (recipes[key]?.unique) state[key] = source[key] === true || state[key] > 0 ? 1 : 0;

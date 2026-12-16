@@ -99,7 +99,8 @@ test('all GLB files have valid chunks, buffers, animation references and local t
     assert.equal(binaryOffset + 8 + binaryLength, data.length);
     assert.ok(document.buffers[0].byteLength <= binaryLength);
     for (const view of document.bufferViews) assert.ok((view.byteOffset || 0) + view.byteLength <= binaryLength, model.name);
-    for (const image of document.images) assert.ok(existsSync(new URL(image.uri, file)), `${model.name}: ${image.uri}`);
+    assert.equal(document.images?.length ?? 0, model.textures.length);
+    for (const image of document.images || []) assert.ok(existsSync(new URL(image.uri, file)), `${model.name}: ${image.uri}`);
     for (const material of document.materials) {
       const transform = material.pbrMetallicRoughness?.baseColorTexture?.extensions?.KHR_texture_transform;
       if (transform) { assert.ok(transform.scale[1] < 0); assert.deepEqual(transform.offset, [0, 1]); }

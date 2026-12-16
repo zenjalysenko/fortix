@@ -30,26 +30,30 @@ for (const [name, create] of Object.entries(modelCatalog)) {
   document.images = []; document.textures = [];
   document.samplers = [
     { magFilter: 9729, minFilter: 9987, wrapS: 10497, wrapT: 10497 },
-    { magFilter: 9729, minFilter: 9987, wrapS: 33071, wrapT: 33071 },
   ];
   for (const material of document.materials || []) {
     const surface = material.extras?.surface;
     if (!surface || (material.emissiveFactor?.some(v => v > 0) && !['crystal', 'flame'].includes(surface))) continue;
-    const face = surface === 'hero-face' || surface === 'enemy-mask';
     if (!textures.has(surface)) {
       const uri = `../textures/${characterSurfaceNames.includes(surface) ? 'characters/' : ''}${surface}.png`;
       await readFile(new URL(uri, destination));
       const image = document.images.push({ uri, name: surface }) - 1;
-      const index = document.textures.push({ source: image, sampler: face ? 1 : 0 }) - 1;
+      const index = document.textures.push({ source: image, sampler: 0 }) - 1;
       textures.set(surface, index);
     }
     material.pbrMetallicRoughness.baseColorTexture = {
       index: textures.get(surface),
       // Source PNGs stay unchanged; glTF's image origin is opposite to Three's flipY maps.
-      extensions: { KHR_texture_transform: { scale: face ? [1, -1] : surface === 'water' ? [80, -80] : [2, -2], offset: [0, 1] } },
+      extensions: { KHR_texture_transform: { scale: surface === 'water' ? [80, -80] : [2, -2], offset: [0, 1] } },
     };
   }
-  document.extensionsUsed = [...new Set([...(document.extensionsUsed || []), 'KHR_texture_transform'])];
+  if (textures.size) {
+    document.extensionsUsed = [...new Set([...(document.extensionsUsed || []), 'KHR_texture_transform'])];
+  } else {
+    delete document.images;
+    delete document.textures;
+    delete document.samplers;
+  }
   const json = Buffer.from(JSON.stringify(document));
   const padding = (4 - json.length % 4) % 4;
   const binaryChunk = original.subarray(20 + jsonSize);

@@ -37,11 +37,11 @@ function buildWeaponMesh(group, kind) {
 }
 
 export function equipModels(avatar) {
-  const hand = avatar.getObjectByName('right-arm'), models = {};
+  const hand = avatar.getObjectByName('right-arm-joint'), models = {};
   for (const kind of ['pickaxe', 'spear', 'bow', 'pistol', 'shotgun', 'rifle', 'crystalAxe']) {
     const group = new THREE.Group();
     group.name = `equipped-${kind}`;
-    group.position.set(0, -.65, .2);
+    group.position.set(.061, -.346, .086);
     group.visible = false;
     buildWeaponMesh(group, kind);
     hand.add(group);

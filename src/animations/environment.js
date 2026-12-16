@@ -1,3 +1,4 @@
+import { createEmbers } from './particles.js';
 import * as THREE from 'three';
 import { createCampfire, createResource } from '../models/index.js';
 import { textureScene } from './textures.js';
@@ -6,6 +7,7 @@ export function animateEnvironment({ scene, trunk, crowns, stones, trees, camp, 
   const matrix = new THREE.Matrix4(), position = new THREE.Vector3(), scale = new THREE.Vector3(), rotation = new THREE.Quaternion();
   const rest = mesh => Array.from({ length: mesh.count }, (_, i) => {
     mesh.getMatrixAt(i, matrix);
+    if (matrix.determinant() === 0) return null;
     matrix.decompose(position, rotation, scale);
     return { position: position.clone(), rotation: rotation.clone(), scale: scale.clone() };
   });
@@ -27,11 +29,9 @@ export function animateEnvironment({ scene, trunk, crowns, stones, trees, camp, 
   light.position.y = 1;
   fire.add(light);
   scene.add(fire);
-  const sparkData = new Float32Array(24 * 3);
-  const sparks = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ color: '#ffd582', size: .055, transparent: true, opacity: .7, depthWrite: false }));
-  sparks.geometry.setAttribute('position', new THREE.BufferAttribute(sparkData, 3));
-  fire.add(sparks);
+  const embers = createEmbers(fire);
   function write(mesh, index, base, angle = 0, shrink = 1, pivot) {
+    if (!base) return;
     tilt.setFromAxisAngle(axis, angle);
     rotation.copy(tilt).multiply(base.rotation);
     scale.copy(base.scale).multiplyScalar(shrink);
@@ -125,13 +125,7 @@ export function animateEnvironment({ scene, trunk, crowns, stones, trees, camp, 
         flame.rotation.z = Math.sin(time * 6 + i) * .15;
       });
       light.intensity = 9 + Math.sin(time * 13) + Math.sin(time * 19) * .7;
-      for (let i = 0; i < 24; i++) {
-        const age = (time * .45 + i / 24) % 1;
-        sparkData[i * 3] = Math.sin(i * 7 + age * 3) * age * .5;
-        sparkData[i * 3 + 1] = .4 + age * 2;
-        sparkData[i * 3 + 2] = Math.cos(i * 5 + age * 2) * age * .5;
-      }
-      sparks.geometry.attributes.position.needsUpdate = true;
+      embers(time);
     },
   };
 }

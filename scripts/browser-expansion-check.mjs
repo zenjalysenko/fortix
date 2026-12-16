@@ -64,7 +64,14 @@ try {
   await send('Page.enable'); await send('Runtime.enable'); await send('Network.enable');
   await send('Page.navigate', { url: 'http://127.0.0.1:5173/' });
   await until(`document.querySelector('[data-action="resume"]')`);
-  console.log('PASS initial scene and start menu');
+  assert.ok(await evaluate("document.querySelector('canvas')?.width > 0 && !!document.querySelector('.title-screen')"));
+  await click('guide');
+  await until("document.querySelector('.guide')");
+  await key('Escape');
+  await until("document.querySelector('.title-screen')");
+  await key('ArrowDown');
+  assert.equal(await evaluate("document.activeElement.dataset.action"), 'resume');
+  console.log('PASS initial scene, guide and menu navigation');
   await click('settings');
   assert.equal(await evaluate(`document.querySelector('#difficulty option[value="hardcore"]').textContent`), 'Хардкор');
   await evaluate(`document.querySelector('#difficulty').value='peaceful'; document.querySelector('#difficulty').dispatchEvent(new Event('change'))`);
@@ -159,9 +166,11 @@ try {
   assert.equal((await stored()).state.berries, 100);
   const importedState = createState(); importedState.seed = 123456; importedState.wood = 17; importedState.difficulty = 'hardcore';
   const valid = join(downloads, 'valid.json'); await writeFile(valid, JSON.stringify({ state: importedState, player: { x: 0, z: 0 } }));
-  await upload(valid); await until(`document.querySelector('[data-action="resume"]') && JSON.parse(localStorage.getItem('fortinex-slot-1')).state.seed === 123456`);
+  await upload(valid); await until(`document.querySelector('.title-screen') && JSON.parse(localStorage.getItem('fortinex-slot-1')).state.seed === 123456`);
   assert.equal((await stored()).state.wood, 17);
   console.log('PASS save export, invalid import rejection and valid import');
+  await click('saves'); await click('confirm-new');
+  assert.equal((await stored()).state.wood, 17);
   await click('new'); await until(`document.querySelector('[data-action="resume"]') && !localStorage.getItem('fortinex-slot-1')`);
   assert.ok(await evaluate(`localStorage.getItem('fortinex-slot-2')`));
   console.log('PASS new island clears only current slot');

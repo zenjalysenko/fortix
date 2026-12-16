@@ -1,3 +1,4 @@
+import { createWildlife } from './wildlife.js';
 import { createCharacter, createPine, createRock, createShelter, createCave, createRuins, createWall, createCrystal, createCampfire, createAxe, createTorch, createBackpack, createResource, createIsland, createOcean } from './index.js';
 
 export const modelCatalog = {
@@ -8,5 +9,7 @@ export const modelCatalog = {
   axe: createAxe, torch: createTorch, backpack: createBackpack,
   wood: () => createResource('wood'), stone: () => createResource('stone'),
   ore: () => createResource('ore'), berries: () => createResource('berries'), meat: () => createResource('meat'),
+  deer: () => createWildlife('deer'), boar: () => createWildlife('boar'),
+  wolf: () => createWildlife('wolf'), bird: () => createWildlife('bird'),
   island: createIsland, ocean: createOcean,
 };

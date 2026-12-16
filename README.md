@@ -1,12 +1,23 @@
 # fortix
 
-Three.js survival game with animated characters, interactive island objects and generated surface textures.
+Three.js island survival game with procedural 3D models, a third-person camera, animated wildlife and a day/night cycle. Fonts and materials are served locally.
+
+![Fortinex main menu](assets/menu.jpg)
+
+[In-game view](assets/gameplay.jpg) · [3D model sheet](assets/models/preview.png)
+
+The start screen renders its own 3D scene. Use the arrow keys and Enter or click a menu item. “Как играть” shows your current bindings. Sound and fullscreen controls are in the top right. Open “Мои острова” to manage saves or create a new island.
+
+- `src/title-scene.js` composes the coastal overlook with the same hero, campfire, birds, pines and water as the island.
+- `src/game/follow-camera.js` handles the trailing camera, obstacle checks and first-person transitions.
+- `src/models/atmosphere.js`, `landscape.js`, `biomes.js` and `src/animations/particles.js` handle the sky, sea, terrain details, rain and embers.
+- New saves have a grove close to spawn. Legacy saves keep the previous clearing so existing buildings remain accessible. Harvest IDs on the original island are unchanged.
 
 - [Texture assets and surface mapping](assets/textures/README.md)
 - [Animations and integration](src/animations/README.md)
 - [3D model catalogue and GLB files](assets/models/README.md)
 
-The game uses the editable Three.js generators in `src/models`. Run `npm run models:export` to regenerate the 20 GLB models. Keep `assets/models` next to `assets/textures` when importing the exported models elsewhere.
+The game uses the editable Three.js generators in `src/models`. Run `npm run models:export` to regenerate the 24 GLB models. Keep `assets/models` next to `assets/textures` when importing the exported models elsewhere.
 
 Run `npm install` and `npm run dev` to play. Use `npm test` for animation and asset checks, and `npm run build` for a production bundle.
 
@@ -33,11 +44,11 @@ The interface is in Russian, including for older saves. The objectives guide you
 - **Exploration:** the compass and map show the camp, spring, ruins, cave, base and custom markers. Enter the cave with E, travel west to its inner deposits and press E to explore; return east and use E to leave.
 - **Sound and settings:** procedural footsteps, impacts, bow shots and sea ambience start after a user gesture. Volume, mouse sensitivity and low/medium/high graphics quality are available from the start/pause menu. Low quality disables shadows and lowers rendering resolution.
 
-Progress saves automatically every 20 seconds of active play and on page exit; the pause menu also has a save button. Saves include a deterministic world seed, harvested resources, enemy state, buildings, chest contents, respawn point, quest progress, markers and settings. Saves stay in this browser in three independent slots (`fortinex-slot-1` through `fortinex-slot-3`); the active slot is stored in `fortinex-active-slot`. The old `fortinex-save` is read as slot 1 until migrated by the next save. Existing inventory/position saves are migrated; corrupted saves fall back to a new game. “Новый остров” clears the local save.
+Progress saves automatically every 20 seconds of active play and on page exit; the pause menu also has a save button. Saves include a deterministic world seed, harvested resources, enemy state, buildings, chest contents, respawn point, quest progress, markers and settings. Saves stay in this browser in three independent slots (`fortinex-slot-1` through `fortinex-slot-3`); the active slot is stored in `fortinex-active-slot`. The old `fortinex-save` is read as slot 1 until migrated by the next save. Existing inventory/position saves are migrated; corrupted saves fall back to a new game. “Новый остров” clears the active save after confirmation.
 
-The game rules, building placement, save validation and equipment checks live in `src/game/*.test.js` and run with `npm test`. New building/equipment models are generated at runtime; the original exported GLB catalogue remains unchanged.
+The game rules, building placement, save validation and equipment checks live in `src/game/*.test.js` and run with `npm test`. New building/equipment models are generated at runtime; the GLB catalogue includes the four wildlife models.
 
-Browser textures use the checked-in WebP copies in `assets/textures/runtime` (about 0.79 MB total); original PNG sources remain available for GLB exports. Regenerate them with `python scripts/optimize-textures.py` using Pillow. Ocean displacement and analytic normals run on the GPU, and the hotbar DOM is replaced only when its contents or selection change. The simulation checks the HUD at most ten times per second.
+Browser textures use the checked-in WebP copies in `assets/textures/runtime`; original PNG sources remain available for GLB exports. Regenerate them with `python scripts/optimize-textures.py` using Pillow. Ocean displacement and analytic normals run on the GPU, and the hotbar DOM is replaced only when its contents or selection change. The simulation checks the HUD at most ten times per second.
 
 ## Рыбалка, огород и спасение
 
@@ -69,7 +80,7 @@ Browser textures use the checked-in WebP copies in `assets/textures/runtime` (ab
 11. **Инвентарь.** Поиск и категории доступны в I. В сундуке есть кнопка переноса всех ресурсов; еда, вода и снаряжение остаются при игроке.
 12. **Очередь крафта.** В Q выбирайте 1, 5 или 10 изготовлений; уникальные предметы всегда создаются по одному. Очередь вмещает 20 работ. Материалы списываются сразу, отмена полностью возвращает их. Для работы станции оставайтесь рядом с ней. Список показывает точное количество недостающих материалов; очередь и её прогресс сохраняются.
 13. **События.** На карте появляются выброшенный груз, сигнал бедствия или торговец. Доберитесь до метки и нажмите E. Событие доступно 3 минуты; следующее появляется через 3–4 минуты после предыдущего.
-14. **Сохранения.** «Мои острова» в стартовом меню и паузе открывает три независимых слота, экспорт JSON и импорт в текущий слот. Переключение сначала сохраняет текущую игру. «Новый остров» очищает только текущий слот. Старые сохранения читаются как первый слот. Импорт проверяет и нормализует содержимое перед записью.
+14. **Сохранения.** «Мои острова» в стартовом меню и паузе открывает три независимых слота, экспорт JSON и импорт в текущий слот. Переключение сначала сохраняет текущую игру. «Новый остров» в меню «Мои острова» очищает только текущий слот после подтверждения. Старые сохранения читаются как первый слот. Импорт проверяет и нормализует содержимое перед записью.
 15. **Сложность.** В настройках доступны спокойное строительство (нет урона, больше добычи, медленный расход еды и воды), обычное выживание и хардкор (урон ×1,65, базовый расход еды и воды ×1,6). Настройка сохраняется отдельно для каждого острова.
 
 `npm test` включает проверки новых правил, очереди, экономики, таймеров, геометрии, анимаций и переноса сохранений. `scripts/browser-expansion-check.mjs` проверяет пользовательские сценарии через Chrome DevTools: запустите Vite на 127.0.0.1:5173 и отдельный тестовый Chrome с `--headless=new --enable-unsafe-swiftshader --remote-debugging-port=9225 --user-data-dir=<temporary-test-profile>`, затем `node scripts/browser-expansion-check.mjs`. Скрипт использует только этот профиль и перезаписывает в нём тестовые сохранения localhost.

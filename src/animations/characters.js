@@ -25,6 +25,7 @@ export function animateCharacter(group, { enemy = false } = {}) {
     group.animations = model.animations;
   }
   const { rig, limbs, torso, head, axe, torch } = characterParts(group);
+  const joints = limbs.map(limb => limb.getObjectByName(limb.name + '-joint'));
   const flame = torch.getObjectByName('torch-flame');
   let phase = 0, attack = 0, hurt = 0, death = 0, blend = 0, landing = 0, wasGrounded = true;
   return {
@@ -49,11 +50,13 @@ export function animateCharacter(group, { enemy = false } = {}) {
       limbs[2].rotation.x = grounded ? -stride : -.65;
       limbs[3].rotation.x = grounded ? stride : .4;
       for (let i = 0; i < limbs.length; i++) {
-        const joint = limbs[i].getObjectByName(`${limbs[i].name}-joint`);
+        const joint = joints[i];
         joint.rotation.x = i < 2 ? -.15 - Math.abs(stride) * .4 : Math.max(0, -Math.sin(phase + (i === 2 ? 0 : Math.PI))) * blend * .65;
       }
       torso.position.y = Math.sin(phase * 2) * .045 * blend + Math.sin(phase) * .018 * (1 - blend);
-      torso.rotation.x = grounded ? -.07 * blend : -.12;
+      torso.rotation.x = grounded ? .034 * blend : .061;
+      torso.rotation.y = -.143 * stride;
+      head.rotation.z = -.031 * stride;
       head.rotation.y = Math.sin(phase * .5) * .045 * (1 - blend);
       head.rotation.x = -Math.sin(attack / .42 * Math.PI) * .1;
       rig.position.z = -Math.sin(hurt / .3 * Math.PI) * .15;

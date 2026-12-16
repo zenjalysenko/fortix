@@ -145,7 +145,7 @@ test('axe follows equipment state and landing settles back to neutral', () => {
   assert.equal(rig.scale.y, 1);
 });
 
-test('hero and enemy use separate face and clothing textures on animated heads', () => {
+test('animated heads use sculpted, vertex-colored features and retain separate clothing maps', () => {
   const textures = Object.fromEntries([...surfaceNames, ...characterSurfaceNames].map(name => [name, new THREE.Texture()]));
   for (const enemy of [false, true]) {
     const group = new THREE.Group();
@@ -153,7 +153,11 @@ test('hero and enemy use separate face and clothing textures on animated heads',
     textureScene(group, textures);
     const head = group.getObjectByName(enemy ? 'enemy-head' : 'hero-head');
     const body = group.getObjectByName(enemy ? 'enemy-body' : 'hero-jacket');
-    assert.equal(head.material[4].map, textures[enemy ? 'enemy-mask' : 'hero-face']);
+    assert.equal(head.material.map, null);
+    assert.ok(head.material.vertexColors);
+    assert.ok(head.geometry.attributes.color.count > 300);
+    assert.ok(new Set(head.geometry.attributes.color.array).size > 8);
+    if (enemy) assert.ok(group.getObjectByName('glowing-eye').material.emissiveIntensity > 1);
     assert.equal(body.material.map, textures[enemy ? 'enemy-robes' : 'hero-jacket']);
     animation.strike();
     animation.update(1 / 60, { speed: 0 });
@@ -175,7 +179,7 @@ test('browser texture catalogue is WebP and stays below 2 MB', () => {
   assert.ok(bytes<2_000_000,`${bytes} browser texture bytes`);
 });
 
-test('runtime WebP textures load from their folder and face decals never repeat', () => {
+test('runtime WebP textures load from their folder without obsolete face decals', () => {
   const previousDocument = globalThis.document, originalLoad = THREE.ImageLoader.prototype.load;
   const urls = [];
   try {
@@ -192,11 +196,7 @@ test('runtime WebP textures load from their folder and face decals never repeat'
       assert.ok(urls.some(url => url.endsWith(`/runtime/characters/${name}.webp`)), name);
       assert.equal(textures[name].image.width, 1024);
     }
-    for (const name of ['hero-face', 'enemy-mask']) {
-      assert.deepEqual(textures[name].repeat.toArray(), [1, 1]);
-      assert.equal(textures[name].wrapS, THREE.ClampToEdgeWrapping);
-      assert.equal(textures[name].wrapT, THREE.ClampToEdgeWrapping);
-    }
+    assert.ok(!urls.some(url => /hero-face|enemy-mask/.test(url)));
     assert.deepEqual(textures['hero-jacket'].repeat.toArray(), [2, 2]);
   } finally {
     THREE.ImageLoader.prototype.load = originalLoad;

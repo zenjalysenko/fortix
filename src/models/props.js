@@ -1,3 +1,4 @@
+import { sculpt } from './sculpt.js';
 import * as THREE from 'three';
 import { mesh, bevelBox, beam, batchByMaterial, crag } from './geometry.js';
 
@@ -38,9 +39,22 @@ export function createBackpack() {
     mesh(group, 'flap-strap', bevelBox(.05, .3, .04), 'leather', '#a88867', [x * .7, .09, -.21]);
     mesh(group, 'buckle', bevelBox(.075, .055, .025), 'stone', '#d6bc80', [x * .7, -.015, -.24], { metalness: .6, roughness: .4 });
   }
-  const loop = mesh(group, 'carry-loop', new THREE.TorusGeometry(.08, .023, 4, 10, Math.PI), 'leather', '#bca080', [0, .34, 0]);
-  loop.scale.y = .75;
-  return batchByMaterial(group);
+  batchByMaterial(group);
+  const roll = sculpt();
+  roll.rod('#3b8585', [-.4, .4, -.05], [.4, .4, -.05], .132, .132, 12);
+  for (const side of [-1, 1]) {
+    const x = side * .22;
+    roll.rod('#563e32', [x - .028, .4, -.05], [x + .028, .4, -.05], .14, .14, 12);
+    roll.rod('#2b5959', [side * .4, .4, -.05], [side * .41, .4, -.05], .09);
+    roll.rod('#76b0a2', [side * .41, .4, -.05], [side * .42, .4, -.05], .055);
+    roll.box('#533732', [side * .205, -.08, -.16], [.042, .48, .057]);
+    roll.box('#875432', [side * .29, -.14, 0], [.107, .29, .21]);
+    roll.box('#513a2e', [side * .29, -.026, 0], [.124, .091, .225]);
+  }
+  roll.box('#dc994e', [0, -.1, -.25], [.118, .118, .018], [0, 0, .785]);
+  roll.box('#7f4824', [0, -.1, -.263], [.042, .042, .012], [0, 0, .785]);
+  roll.finish(group, 'bedroll-and-pouches');
+  return group;
 }
 
 export function createResource(kind) {

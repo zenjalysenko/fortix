@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 export const surfaceNames = ['ground', 'sand', 'snow', 'wood', 'leaves', 'stone', 'cloth', 'skin', 'leather', 'crystal', 'water', 'flame'];
-export const characterSurfaceNames = ['hero-face', 'hero-jacket', 'hero-trousers', 'hero-backpack', 'enemy-mask', 'enemy-robes'];
+export const characterSurfaceNames = ['hero-jacket', 'hero-trousers', 'hero-backpack', 'enemy-robes'];
 
 // The small canvas is a fallback while project-local WebP textures load.
 export function createSurfaceTextures() {
@@ -12,9 +12,9 @@ export function createSurfaceTextures() {
     water: ['#bce6df', '#7db9bf'], flame: ['#fff3a4', '#f69c43'],
     sand: ['#eee1c4', '#d9c9a6'], snow: ['#ffffff', '#e4e9eb'],
     skin: ['#fff4e8', '#eedbc9'], leather: ['#d3c9b9', '#b0a591'],
-    'hero-face': ['#e5b68b', '#e5b68b'], 'hero-jacket': ['#d27e57', '#b96945'],
+    'hero-jacket': ['#d27e57', '#b96945'],
     'hero-trousers': ['#43584d', '#34443c'], 'hero-backpack': ['#74866b', '#53664d'],
-    'enemy-mask': ['#384759', '#293747'], 'enemy-robes': ['#566a7f', '#3f5064'],
+    'enemy-robes': ['#566a7f', '#3f5064'],
   };
   const textures = {};
   for (const [name, colors] of Object.entries(palette)) {
@@ -35,9 +35,7 @@ export function createSurfaceTextures() {
     const texture = new THREE.CanvasTexture(canvas);
     texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
     texture.colorSpace = THREE.SRGBColorSpace;
-    const face = name === 'hero-face' || name === 'enemy-mask';
-    texture.repeat.setScalar(name === 'water' ? 80 : face ? 1 : 2);
-    if (face) texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;
+    texture.repeat.setScalar(name === 'water' ? 80 : 2);
     texture.anisotropy = 4;
     texture.name = name;
     textures[name] = texture;
@@ -53,22 +51,31 @@ export function createSurfaceTextures() {
 }
 
 export function addTerrainLayers(material, textures) {
+  // The contact darkening follows the actual terrain surface, including slopes.
+  const feet = { value: new THREE.Vector3(0, -1000, 0) };
+  material.userData.feet = feet;
   // Blend by local height and slope, matching the island's existing biomes.
   material.onBeforeCompile = shader => {
+    shader.uniforms.feet = feet;
     shader.uniforms.sandMap = { value: textures.sand };
     shader.uniforms.snowMap = { value: textures.snow };
     shader.uniforms.rockMap = { value: textures.stone };
-    shader.vertexShader = 'varying vec2 vTerrain;\n' + shader.vertexShader;
-    shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvTerrain = vec2(position.y, normal.y);');
-    shader.fragmentShader = 'varying vec2 vTerrain;\nuniform sampler2D sandMap;\nuniform sampler2D snowMap;\nuniform sampler2D rockMap;\n' + shader.fragmentShader;
+    shader.vertexShader = 'varying vec2 vTerrain;\nvarying vec3 terrainPoint;\n' + shader.vertexShader;
+    shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvTerrain = vec2(position.y, normal.y); terrainPoint = position;');
+    shader.fragmentShader = 'varying vec2 vTerrain;\nvarying vec3 terrainPoint;\nuniform vec3 feet;\nuniform sampler2D sandMap;\nuniform sampler2D snowMap;\nuniform sampler2D rockMap;\n' + shader.fragmentShader;
     shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `
       #ifdef USE_MAP
         vec4 surfaceColor = texture2D(map, vMapUv);
         surfaceColor = mix(surfaceColor, texture2D(rockMap, vMapUv), 1.0 - smoothstep(0.48, 0.72, vTerrain.y));
         surfaceColor = mix(surfaceColor, texture2D(sandMap, vMapUv), 1.0 - smoothstep(2.1, 3.0, vTerrain.x));
-        surfaceColor = mix(surfaceColor, texture2D(snowMap, vMapUv), smoothstep(18.0, 20.0, vTerrain.x));
-        diffuseColor *= surfaceColor;
+        surfaceColor = mix(surfaceColor, texture2D(snowMap, vMapUv), smoothstep(42.0, 46.0, vTerrain.x));
+        // Break up tiling on the meadow using broad, rotated color variations.
+        vec2 patchUv = vMapUv * mat2(.18, -.27, .27, .18);
+        float patchLight = sin(patchUv.x * 5.1 + sin(patchUv.y * 3.)) * cos(patchUv.y * 4.);
+        diffuseColor.rgb *= mix(vec3(1.), surfaceColor.rgb * 1.34, .48) * (1. + patchLight * .105);
       #endif
+      vec3 delta = terrainPoint - feet;
+      diffuseColor.rgb *= 1. - .58 * (1. - smoothstep(.08, .83, length(delta)));
     `);
   };
   material.customProgramCacheKey = () => 'fortinex-terrain-layers-v1';
@@ -88,7 +95,7 @@ export function textureScene(scene, textures) {
       object.geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     }
     for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
-      if (material.map || !material.isMeshStandardMaterial) continue;
+      if (material.userData.painted || material.map || !material.isMeshStandardMaterial) continue;
       const type = object.geometry.type;
       if (material.emissiveIntensity > 0 && material.emissive?.getHex() !== 0 && !['crystal', 'flame'].includes(material.userData.surface) && type !== 'OctahedronGeometry') continue;
       const surface = material.userData.surface || object.userData.surface || (type === 'PlaneGeometry' ? 'water'

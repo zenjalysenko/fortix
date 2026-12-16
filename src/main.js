@@ -1,9 +1,19 @@
+import { caveDetails } from './models/biomes.js';
+import { createFollowCamera } from './game/follow-camera.js';
+import { ground } from './models/terrain.js';
+import { icon, titleMenu, guideMenu } from './game/interface.js';
+import { createTitleScene } from './title-scene.js';
+import { createDayCycle } from './models/atmosphere.js';
+import { forestMaterial } from './models/world.js';
+import { createWeather } from './animations/particles.js';
+import { createMeadow, mountainRange } from './models/landscape.js';
 import { islands, islandAt, validLand, level, gainSkill, resources, crops, difficultyNames, difficultyRules, enqueueCraft, cancelCraft, tickCraft, missingMaterials, wearTool, transferResources, tickExpansion, triggerTrap, eventNames, flaskSpace } from './game/expansion.js';
 import { createExpansionUI } from './game/expansion-ui.js';
 import { createExpansionWorld, createWildlife } from './game/expansion-world.js';
 import { activeSlot, readSlot, writeSlot, clearSlot } from './game/save-slots.js';
 import * as THREE from 'three';
 import '../css/style.css';
+import '../css/title.css';
 import { createAnimations } from './animations/index.js';
 import { terrain, createIsland, createOcean, createPineGeometries, createRockGeometry, createShelter, createCave, createRuins, createCrystal, createCharacter } from './models/index.js';
 
@@ -66,15 +76,25 @@ const badgesEl = document.querySelector('#status-badges');
 const scene = new THREE.Scene(); scene.background = new THREE.Color('#83b7c2'); scene.fog = new THREE.FogExp2('#9dc8c3', .0022);
 const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, .1, 1200);
 scene.add(camera);
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+function createRenderer() {
+  try {
+    return new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  } catch (error) {
+    root.innerHTML = '<div class="panel"><section class="card"><h1>Графика недоступна</h1><p>Для игры нужен WebGL 2. Включите аппаратное ускорение или откройте игру в другом браузере.</p><button class="btn">Попробовать снова</button></section></div>';
+    root.querySelector('button').onclick = () => location.reload();
+    throw error;
+  }
+}
+const renderer = createRenderer();
 renderer.setSize(innerWidth, innerHeight); renderer.setPixelRatio(Math.min(devicePixelRatio, 1.7));
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.1;
 root.prepend(renderer.domElement);
 
-scene.add(new THREE.HemisphereLight('#d9f4ed', '#546858', 2.1));
+const ambient = new THREE.HemisphereLight('#d8eeff', '#c8997c', 1.75);
+scene.add(ambient);
 const sun = new THREE.DirectionalLight('#fff1cb', 3.1); sun.position.set(-100, 150, 75); sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048); sun.shadow.camera.left = -130; sun.shadow.camera.right = 130; sun.shadow.camera.top = 130; sun.shadow.camera.bottom = -130;
+sun.shadow.mapSize.set(2048, 2048);
 scene.add(sun);
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), rand = (a, b) => a + worldRandom() * (b - a);
@@ -85,40 +105,68 @@ function reserved(x, z) {
 
 const island = createIsland(); scene.add(island);
 const ocean = createOcean(); scene.add(ocean);
-function wave(t) { ocean.material.userData.waveTime.value = t; }
+const daylight = createDayCycle(scene, ocean, sun, ambient);
+const mountains = mountainRange(750, 144, '#475867', 1041, true);
+mountains.position.y = -10;
+scene.add(mountains);
+const meadow = createMeadow(scene, state.seed);
 
 // Expanded forest & rocks across the 290m island (spatial hash grid keeps FPS high)
 const MAX_TREES = 550, MAX_ROCKS = 240;
 const pineGeometry = createPineGeometries(), trunkG = pineGeometry.trunk, crownG = pineGeometry.crown, rockG = createRockGeometry();
 const trees = [], rocks = [], solidBoxes = [];
-const trunkMat = new THREE.MeshStandardMaterial({ color: '#d0b79b', roughness: 1 });
-const leafMat = new THREE.MeshStandardMaterial({ color: '#c1d6b6', roughness: .9 });
-const rockMat = new THREE.MeshStandardMaterial({ color: '#c6ccc5', roughness: 1 });
-trunkMat.userData.surface = 'wood'; leafMat.userData.surface = 'leaves'; rockMat.userData.surface = 'stone';
+const trunkMat = forestMaterial(), leafMat = forestMaterial();
+const rockMat = forestMaterial();
 const trunk = new THREE.InstancedMesh(trunkG, trunkMat, MAX_TREES);
 const crowns = new THREE.InstancedMesh(crownG, leafMat, MAX_TREES);
 const stones = new THREE.InstancedMesh(rockG, rockMat, MAX_ROCKS);
 trunk.castShadow = crowns.castShadow = stones.castShadow = true;
+trunk.receiveShadow = crowns.receiveShadow = stones.receiveShadow = true;
 const dummy = new THREE.Object3D(); let tc = 0, sc = 0;
 
 for (let i = 0; i < MAX_TREES; i++) {
   const x = rand(-276, 276), z = rand(-276, 276), y = terrain(x, z);
   if (y < 3 || y > 23 || Math.hypot(x, z) > 275 || reserved(x, z)) continue;
-  const s = rand(.72, 1.4);
-  dummy.position.set(x, y + 1.7 * s, z); dummy.scale.setScalar(s); dummy.rotation.y = rand(0, Math.PI * 2); dummy.updateMatrix();
-  trunk.setMatrixAt(tc, dummy.matrix); dummy.position.y = y + 5 * s; dummy.scale.set(s, rand(.8, 1.2), s); dummy.updateMatrix();
+  plantTree(x, y, z, rand(.72, 1.4), rand(0, Math.PI * 2), rand(.8, 1.2));
+}
+function plantTree(x, y, z, s, yaw, height) {
+  y = ground(x, z);
+  dummy.position.set(x, y + 1.7 * s, z); dummy.scale.setScalar(s); dummy.rotation.y = yaw; dummy.updateMatrix();
+  trunk.setMatrixAt(tc, dummy.matrix); dummy.position.y = y + 5 * s; dummy.scale.set(s, height * s, s); dummy.updateMatrix();
   crowns.setMatrixAt(tc, dummy.matrix);
+  crowns.setColorAt(tc, new THREE.Color().setHSL(.18 + .112 * Math.sin(tc * 3), .38, .746 + .163 * Math.sin(tc * 2.4)));
   trees.push({ id: `tree-${tc}`, x, z, y, hp: 5, alive: true, index: tc++, radius: .45 * s });
 }
 for (let i = 0; i < MAX_ROCKS; i++) {
   const x = rand(-272, 272), z = rand(-272, 272), y = terrain(x, z);
   if (y < 3 || y > 23 || Math.hypot(x, z) > 272 || reserved(x, z)) continue;
   const sx = rand(.6, 1.55), sy = rand(.45, 1.05), sz = rand(.6, 1.5);
-  dummy.position.set(x, y + .6, z); dummy.scale.set(sx, sy, sz); dummy.rotation.set(rand(-.2, .2), rand(0, 6), rand(-.2, .2)); dummy.updateMatrix();
+  placeBoulder(x, y, z, sx, sy, sz, rand(-.2, .2), rand(0, 6), rand(-.2, .2));
+}
+function placeBoulder(x, y, z, sx, sy, sz, rx, ry, rz) {
+  y = ground(x, z);
+  dummy.position.set(x, y + .41 * sy, z); dummy.scale.set(sx, sy, sz); dummy.rotation.set(rx, ry, rz); dummy.updateMatrix();
   stones.setMatrixAt(sc, dummy.matrix);
   const rad = Math.max(sx, sz) * 1.0 + 0.2;
-  const topY = y + 0.6 + sy * 1.0;
+  const topY = y + sy * 1.384;
   rocks.push({ id: `rock-${sc}`, x, z, y, topY, hp: 4, index: sc++, radius: rad, sy });
+}
+// Append after the original two passes so every existing harvest ID stays stable.
+if (state.grove) {
+  const random = seededRandom(state.seed ^ 19381);
+  const grove = [[-4.6,-5,1.23],[4.86,-8.6,.99],[-8,-11,1.36],[8.55,-5.5,1.49],
+    [-12,1,1.46],[-6,5,.94],[-9.5,6,1.23],[7,4,.87],[4,9,1.24]];
+  for (let i = 0; i < 142; i++) {
+    const x = (random() - .5) * 111, z = (random() - .5) * 98;
+    if (reserved(x, z) || Math.abs(x) < 3 || terrain(x, z) < 21 || grove.some(([a,b]) => Math.hypot(a-x,b-z) < 3.8)) continue;
+    grove.push([x, z, .76 + random() * .86]);
+  }
+  for (const [x,z,s] of grove) {
+    if (tc < MAX_TREES && !trees.some(t => Math.hypot(x-t.x,z-t.z) < 3.1) && !rocks.some(r => Math.hypot(x-r.x,z-r.z) < r.radius + 1))
+      plantTree(x, terrain(x,z), z, s, random() * 6, .94 + random() * .24);
+  }
+  for (const [x,z,s] of [[2.87,-4.5,.86],[-7,-3,1.32],[6.5,-9,1],[-3,-10,.65],[-7,2,1.13],[8,1,.93]])
+    if (sc < MAX_ROCKS) placeBoulder(x, terrain(x,z), z, s, .82, s, .08, random()*6, .17);
 }
 trunk.count = crowns.count = tc; stones.count = sc;
 scene.add(trunk, crowns, stones);
@@ -160,7 +208,7 @@ function worldBlocked(x, z, y, ignore = null) {
     // Allow jumping cleanly OVER rocks when player is above rock top!
     if (y < o.topY - 0.25 && Math.hypot(x - o.x, z - o.z) < .52 + o.radius) return true;
   }
-  for (const b of solidBoxes) if (y < (b.topY ?? 999) && insideBox(x, z, b)) return true;
+  for (const b of solidBoxes) if (Math.abs(x - b.x) < b.halfX + b.halfZ + 1 && Math.abs(z - b.z) < b.halfX + b.halfZ + 1 && y < (b.topY ?? 999) && insideBox(x, z, b)) return true;
   for (const b of state.structures) if (b !== ignore && buildingBoxes(b).some(box => y < box.y + box.height && y + 1.9 > box.y && insideBox(x, z, box))) return true;
   return false;
 }
@@ -185,7 +233,9 @@ for (const p of locations.filter(p => p.id !== 'ruins')) {
   const ly = p.id === 'wreck' ? -.5 : p.id === 'dock' ? .4 : terrain(p.x, p.z);
   placeLandmark(createAdventureLandmark(p.id), lx, ly, p.z);
 }
-const passages = createCavePassages(); passages.position.set(caveX, caveY, caveZ); scene.add(passages);
+const passages = createCavePassages();
+const minerals = caveDetails();
+passages.add(minerals); passages.position.set(caveX, caveY, caveZ); scene.add(passages);
 
 // World loot chests across the island with rarity tiers
 const chestSpecs = [
@@ -208,30 +258,20 @@ const worldChests = chestSpecs.map(spec => {
   return { ...spec, y, model, cooldown: 0 };
 });
 
-// Atmospheric fireflies & dynamic 3D rain particles
-const moteGeo = new THREE.BufferGeometry(), moteData = [];
-for (let i = 0; i < 650; i++) moteData.push(rand(-250, 250), rand(1, 20), rand(-250, 250));
-moteGeo.setAttribute('position', new THREE.Float32BufferAttribute(moteData, 3));
-const motes = new THREE.Points(moteGeo, new THREE.PointsMaterial({ color: '#f1e5ab', size: .12, transparent: true, opacity: .5 }));
-scene.add(motes);
+const weatherEffects = createWeather(scene);
 
-const RAIN_COUNT = 500;
-const rainGeo = new THREE.BufferGeometry();
-const rainPos = new Float32Array(RAIN_COUNT * 3);
-for (let i = 0; i < RAIN_COUNT; i++) {
-  rainPos[i * 3] = rand(-22, 22);
-  rainPos[i * 3 + 1] = rand(0, 18);
-  rainPos[i * 3 + 2] = rand(-22, 22);
-}
-rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
-const rainDrops = new THREE.Points(rainGeo, new THREE.PointsMaterial({ color: '#b8dcff', size: .16, transparent: true, opacity: .55 }));
-rainDrops.visible = false;
-scene.add(rainDrops);
-
-const player = { x: saved?.player.x || 0, z: saved?.player.z || 0, y: 0, vy: 0, yaw: 0, pitch: .25, dist: 8, ground: true, jumps: 0, coyote: 0 };
+const startX = saved?.player.x ?? 0, startZ = saved?.player.z ?? 0;
+const startRegion = islandAt(startX, startZ);
+const player = {
+  x: startX, z: startZ, y: 0, vy: 0,
+  yaw: state.cave ? Math.PI / 2 : startRegion ? -Math.PI / 2 : 0,
+  pitch: startRegion?.id === 'snow' ? -.145 : .185,
+  dist: 7.13, ground: true, jumps: 0, coyote: 0,
+};
 function floorAt(x, z, curY = player.y) {
   if (state.cave) return caveY - 5;
-  let y = terrain(x, z);
+  let y = ground(x, z);
+  if (Math.abs(x - campX) <= 4.5 && Math.abs(z - campZ) <= 4) y = Math.max(y, campY + .35);
   for (const b of state.structures) {
     if (b.type === 'floor' && Math.abs(x - b.x) <= 2.08 && Math.abs(z - b.z) <= 2.08) y = Math.max(y, b.y + 0.28);
     if (b.type === 'roof' && Math.abs(x - b.x) <= 2.08 && Math.abs(z - b.z) <= 2.08 && curY >= b.y + 2.95) y = Math.max(y, b.y + 3.3);
@@ -291,11 +331,13 @@ const enemyConfigs = [
 ];
 
 enemyConfigs.push(...[[-25, 45], [70, 45], [-145, 90]].map(([x,z]) => ({ type: 'bird', isAnimal: true, x, z, hp: 4, maxHp: 4, attackDmg: 0, scale: 1, tint: '#ffffff', name: 'Дикая птица' })));
+const characterModels = new Map();
 const enemies = enemyConfigs.map((cfg, i) => {
-  const group = cfg.isAnimal ? createWildlife(cfg.type) : createCharacter({ enemy: true });
+  const kind = cfg.bossType || cfg.type;
+  if (!characterModels.has(kind)) characterModels.set(kind, cfg.isAnimal ? createWildlife(cfg.type) : createCharacter({ enemy: true, accent: cfg.tint }));
+  const group = characterModels.get(kind).clone();
   const e = { ...cfg, spawnX: cfg.x, spawnZ: cfg.z, alive: !cfg.isBoss, respawn: 0, phase: i * 1.8, group };
   group.scale.setScalar(cfg.scale);
-  if (e.isAnimal) { group.scale.y *= 0.8; group.scale.z *= 1.3; }
   if (e.type === 'warrior' && i === 1) {
     const cache = createCrystal(); cache.scale.setScalar(.6); cache.position.set(cfg.x + 2, terrain(cfg.x + 2, cfg.z), cfg.z); scene.add(cache); e.cache = cache; e.cacheOre = 3;
   }
@@ -306,8 +348,7 @@ const enemies = enemyConfigs.map((cfg, i) => {
     const bossGlow = new THREE.PointLight(col, 9, 18); bossGlow.position.y = 2.5; group.add(bossGlow);
     if (!previous) e.alive = false;
   }
-  group.position.set(e.x, terrain(e.x, e.z), e.z); scene.add(group);
-  group.traverse(o => { if (o.isMesh) { o.material = Array.isArray(o.material) ? o.material.map(m => m.clone()) : o.material.clone(); for (const m of Array.isArray(o.material) ? o.material : [o.material]) m.color.multiply(new THREE.Color(cfg.tint)); } });
+  group.position.set(e.x, ground(e.x, e.z), e.z); group.visible = e.alive; scene.add(group);
   return e;
 });
 
@@ -406,21 +447,24 @@ function stationContext() { return { fire: nearFire(), workbench: expansionUI.ne
 const expansionUI = createExpansionUI({ state, player, labels, weaponKeys, button, notify, saveGame, openMenu, renderMenu, start, terrain, loadSave,
   reload() { suppressExitSave = true; location.reload(); },
   rebuildBuilding(record) { const old = buildings.get(record); if (old) scene.remove(old); buildings.delete(record); addBuilding(record); },
-  travel(x, z) { player.x = x; player.z = z; player.y = terrain(x,z); player.vy = 0; player.ground = true; player.jumps = 0; avatar.position.set(x,player.y,z); }
+  travel(x, z) { player.yaw = -Math.PI / 2; player.pitch = islandAt(x,z)?.id === 'snow' ? -.145 : .095; player.x = x; player.z = z; player.y = terrain(x,z); player.vy = 0; player.ground = true; player.jumps = 0; avatar.position.set(x,player.y,z); }
 });
-const expansionWorld = createExpansionWorld(scene, expansionUI.npcs);
+const expansionWorld = createExpansionWorld(scene, expansionUI.npcs, addSolid, state.structures);
 
 const help = 'WASD движение · Shift спринт · Пробел (×2 двойной прыжок) · ПКМ прицел (от 1-го лица) · ЛКМ огонь/удар/добыча · V разобрать постройку · G смена оружия · E действие · Q крафт · B стройка · I инвентарь · M карта · Esc пауза';
 
 function openMenu(kind) {
-  menuKind = kind; state.paused = true; mouseDown = false; aiming = false; keys.clear(); audio.pause(); panel.classList.remove('hidden'); document.exitPointerLock?.();
+  menuKind = kind; card.scrollTop = 0; state.paused = true; mouseDown = false; aiming = false; keys.clear(); audio.pause(); panel.classList.remove('hidden'); document.exitPointerLock?.();
   renderMenu();
 }
 function renderMenu() {
+  panel.dataset.menu = menuKind;
   let html = '';
   if (menuKind === 'shore') html = `<h1>Морской берег</h1><p>Удочка: ${state.rod ? 'есть' : 'нужно изготовить'} · Наживка: ${state.bait} · Сырая рыба: ${state.rawFish}</p><p>Забросьте удочку и оставайтесь у берега 6 секунд. Рыбу готовьте у костра.</p>${button('fish', 'Забросить удочку', !state.rod || !state.bait || state.fishing ? 'disabled' : '')}${button('water', 'Набрать воду')}${button('resume', 'Вернуться')}`;
   if (menuKind === 'victory') html = `<div class="eyebrow">СИГНАЛ УСЛЫШАН</div><h1>Вы спасены!</h1><p>Вы исследовали огромный остров, победили боссов и восстановили радиостанцию. Экспедиция завершилась на ${state.day}-й день.</p>${button('resume', 'Продолжить выживание')}${button('new', 'Новый остров')}`;
-  if (menuKind === 'start') html = `<div class="eyebrow">FORTINEX · REALISTIC SURVIVAL</div><h1>Свой путь.<br>Своё убежище.</h1><p>Огромный открытый остров с военными базами, бункерами, деревнями и 5 боссами. Зажмите ПКМ для прицеливания от 1-го лица!</p><div class="actions">${button('resume', saved ? 'Продолжить' : 'Начать игру')}${button('new', 'Новый остров')}${button('settings', 'Настройки')}${button('saves', 'Мои острова')}</div><div class="menu-note">${help}</div>`;
+  if (menuKind === 'start') html = titleMenu(saved, state.settings.volume);
+  if (menuKind === 'guide') html = guideMenu(state.settings.bindings, keyName);
+  if (menuKind === 'confirm-new') html = `<h1>Новый остров</h1><p>Старый остров и весь прогресс в текущем слоте будут удалены. Другие слоты останутся без изменений.</p><div class="actions">${button('saves', 'Отмена')}${button('new', 'Создать остров')}</div>`;
   if (menuKind === 'pause') html = `<div class="eyebrow">ДЕНЬ ${state.day} · ОСТРОВ ВЫЖИВАНИЯ</div><h1>Привал</h1><div class="actions">${button('resume', 'Продолжить')}${button('save', 'Сохранить')}${button('settings', 'Настройки')}${button('map', 'Карта')}${button('skills', 'Навыки')}${button('saves', 'Мои острова')}</div><div class="menu-note">${help}</div>`;
   if (menuKind === 'inventory') {
     const ownedWeapons = weaponKeys.filter(k => state[k] > 0);
@@ -440,19 +484,25 @@ function renderMenu() {
   }
   if (menuKind === 'build') html = `<h1>Строительство</h1><p>Сначала изготовьте набор в Q. Пол задаёт сетку 4 × 4 м; стены и двери встают на её край. Постройки прочные; разобрать и вернуть ресурсы можно клавишей V.</p><div class="recipes">${buildingTypes.map(k => button(`build:${k}`, `${labels[k]} <small>Наборов: ${state[k]}</small>`, state[k] ? '' : 'disabled')).join('')}</div><p>Зелёная схема — можно строить, красная — препятствие. R: поворот на 90°. B: завершить.</p>${button('upgrade-nearby', 'Улучшить ближайшую стену / дверь')}${button('craft', 'Изготовить наборы')}${button('resume', 'Вернуться')}`;
   if (menuKind === 'dead') html = `<div class="eyebrow">ПУТЬ ПРОДОЛЖАЕТСЯ</div><h1>Вас победили</h1><p>${state.spawn ? 'Возрождение у вашей кровати.' : 'Постройте кровать и активируйте её клавишей E, чтобы сохранить точку возрождения.'} Инвентарь и база сохраняются.</p>${button('respawn', 'Возродиться')}`;
-  if (menuKind === 'settings') html = `<h1>Настройки</h1><label class="setting">Сложность <select id="difficulty">${Object.entries(difficultyNames).map(([k, name]) => `<option value="${k}">${name}</option>`).join('')}</select></label><p>Спокойный: без урона, двойная добыча. Хардкор: урон ×1,65, голод и жажда ×1,6.</p><label class="setting">Громкость <input id="volume" type="range" min="0" max="1" step="0.05" value="${state.settings.volume}"></label><label class="setting">Чувствительность мыши <input id="sensitivity" type="range" min="0.3" max="2.5" step="0.1" value="${state.settings.sensitivity}"></label><label class="setting">Качество графики <select id="quality"><option value="low">Низкое</option><option value="medium">Среднее</option><option value="high">Високое</option></select></label><p>Низкое качество отключает тени и уменьшает разрешение.</p>${button('sound', 'Прослушать звук')}${button('resume', 'Вернуться')}<label class="setting">Язык <select aria-label="Язык интерфейса"><option value="ru">Русский</option></select></label><h2>Управление</h2><p>Нажмите кнопку и нужную клавишу. 1–8: слоты, ЛКМ: огонь/удар, ПКМ: прицеливание от 1-го лица.</p>${bindingAction ? `<p role="status">Нажмите клавишу для действия «${controlLabels[bindingAction]}»</p>` : ''}<div class="binding-grid">${Object.keys(defaultBindings).map(a => button(`bind:${a}`, `${controlLabels[a]}: ${keyName(state.settings.bindings[a])}`)).join('')}</div>${button('reset-bindings', 'Сбросить управление')}`;
+  if (menuKind === 'settings') html = `<h1>Настройки</h1><label class="setting">Сложность <select id="difficulty">${Object.entries(difficultyNames).map(([k, name]) => `<option value="${k}">${name}</option>`).join('')}</select></label><p>Спокойный: без урона, двойная добыча. Хардкор: урон ×1,65, голод и жажда ×1,6.</p><label class="setting">Громкость <input id="volume" type="range" min="0" max="1" step="0.05" value="${state.settings.volume}"></label><label class="setting">Чувствительность мыши <input id="sensitivity" type="range" min="0.3" max="2.5" step="0.1" value="${state.settings.sensitivity}"></label><label class="setting">Качество графики <select id="quality"><option value="low">Низкое</option><option value="medium">Среднее</option><option value="high">Высокое</option></select></label><p>Низкое качество отключает тени и уменьшает разрешение.</p>${button('sound', 'Прослушать звук')}${button('resume', 'Вернуться')}<label class="setting">Язык <select aria-label="Язык интерфейса"><option value="ru">Русский</option></select></label><h2>Управление</h2><p>Нажмите кнопку и нужную клавишу. 1–8: слоты, ЛКМ: огонь/удар, ПКМ: прицеливание от 1-го лица.</p>${bindingAction ? `<p role="status">Нажмите клавишу для действия «${controlLabels[bindingAction]}»</p>` : ''}<div class="binding-grid">${Object.keys(defaultBindings).map(a => button(`bind:${a}`, `${controlLabels[a]}: ${keyName(state.settings.bindings[a])}`)).join('')}</div>${button('reset-bindings', 'Сбросить управление')}`;
   if (menuKind === 'map') html = `<h1>Карта острова</h1>${mapMarkup()}<p>На карте отмечены все локации: база, бункер, деревня, пристань, кратер, руины и пещера. Белая точка — вы.</p><div class="actions">${button('marker', 'Отметить моё место')}${button('clear-markers', 'Очистить метки')}${button('resume', 'Вернуться · M')}</div>`;
   if (menuKind === 'chest' && activeChest) {
     html = `<h1>Сундук</h1><p>Каждое нажатие переносит одну единицу.</p>${button('store-all', 'Сложить все ресурсы')}<div class="storage">${['ingot', 'crystal', 'sulfur', 'herbs', 'fertilizer', 'carrotSeeds', 'cornSeeds', 'carrot', 'corn', 'wood', 'stone', 'ore', 'scrap', 'leather', 'berries', 'meat', 'cookedMeat', 'cannedFood', 'rawFish', 'cookedFish', 'seeds', 'vegetables', 'bait', 'dirtyWater', 'cleanWater', 'arrows', 'bullets', 'bandage', 'medkit'].map(k => `<div class="storage-row"><span>${labels[k]}<small>При себе: ${state[k]} · В сундуке: ${activeChest.items[k] || 0}</small></span>${button(`store:${k}`, '→', state[k] ? '' : 'disabled')}${button(`take:${k}`, '←', activeChest.items[k] ? '' : 'disabled')}</div>`).join('')}</div>${button('resume', 'Вернуться')}`;
   }
   html = expansionUI.menu(menuKind) ?? html;
-  card.innerHTML = menuKind === 'settings' ? html : boundText(html);
+  if (menuKind === 'saves') html += button('confirm-new', 'Новый остров');
+  const back = ['settings', 'saves', 'guide'].includes(menuKind) ? `<button class="back-link" data-action="back">${icon('back')} Назад</button>` : '';
+  card.innerHTML = back + (['settings','start','guide'].includes(menuKind) ? html : boundText(html));
   if (menuKind === 'settings') {
     card.querySelector('#difficulty').value = state.difficulty;
     card.querySelector('#difficulty').onchange = e => { state.difficulty = e.target.value; saveGame(); };
     card.querySelector('#quality').value = state.settings.quality;
-    for (const key of ['volume', 'sensitivity', 'quality']) card.querySelector(`#${key}`).oninput = e => { state.settings[key] = key === 'quality' ? e.target.value : Number(e.target.value); applySettings(); saveGame(); };
+    for (const key of ['volume', 'sensitivity', 'quality']) card.querySelector(`#${key}`).oninput = e => { state.settings[key] = key === 'quality' ? e.target.value : Number(e.target.value);
+      if (key === 'quality') applySettings();
+      if (key === 'volume') audio.volume(state.settings.volume);
+      saveGame(); };
   }
+  if (['settings', 'saves'].includes(menuKind)) card.querySelector('[data-action="resume"]').textContent = drawTitle ? (saved ? 'Продолжить игру' : 'Начать игру') : 'К игре';
   const search = card.querySelector('#inventory-search'), category = card.querySelector('#inventory-category');
   if (search) {
     search.value = inventoryQuery; category.value = inventoryCategory;
@@ -466,6 +516,8 @@ function renderMenu() {
 function start() {
   bindingAction = null;
   if (state.hp <= 0) { openMenu('dead'); return; }
+  drawTitle?.dispose();
+  drawTitle = null;
   menuKind = null; panel.classList.add('hidden'); state.paused = false; audio.start(state.settings.volume);
   try { const p = renderer.domElement.requestPointerLock?.(); if (p?.catch) p.catch(() => notify('Кликните по игре, чтобы включить захват мыши')); } catch {}
 }
@@ -475,7 +527,8 @@ function saveGame() {
   catch { notify('Не удалось сохранить: проверьте доступ к хранилищу браузера'); return false; }
 }
 function applySettings() {
-  const q = state.settings.quality; renderer.setPixelRatio(Math.min(devicePixelRatio, q === 'low' ? 1 : q === 'medium' ? 1.4 : 2)); renderer.shadowMap.enabled = q !== 'low';
+  const q = state.settings.quality;
+  renderer.setPixelRatio(Math.min(devicePixelRatio, q === 'low' ? 1 : q === 'medium' ? 1.4 : 2)); renderer.shadowMap.enabled = q !== 'low';
   scene.traverse(o => { if (o.isMesh) { for (const m of Array.isArray(o.material) ? o.material : [o.material]) m.needsUpdate = true; } });
   audio.volume(state.settings.volume);
 }
@@ -490,13 +543,29 @@ function respawn() {
   player.y = floorAt(player.x, player.z, 50); avatar.visible = true; avatar.position.set(player.x, player.y, player.z); saveGame(); start();
 }
 
+let previousVolume = state.settings.volume || .35;
+document.addEventListener('fullscreenchange', () => {
+  if (menuKind === 'start') renderMenu();
+});
 card.addEventListener('click', e => {
   const target = e.target.closest('[data-action]'); if (!target || target.disabled) return;
   const [action, key] = target.dataset.action.split(':');
   if (expansionUI.click(action, key, garden)) { refresh(); return; }
   if (action === 'store-all' && activeChest) { transferResources(state, activeChest); saveGame(); renderMenu(); refresh(); return; }
   if (action === 'cancel-craft') { cancelCraft(state, Number(key), recipes); saveGame(); renderMenu(); return; }
-  if (action === 'resume') start();
+  if (action === 'back') openMenu(drawTitle ? 'start' : 'pause');
+  else if (action === 'mute') {
+    if (state.settings.volume) { previousVolume = state.settings.volume; state.settings.volume = 0; }
+    else state.settings.volume = previousVolume;
+    audio.volume(state.settings.volume);
+    saveGame(); renderMenu();
+  }
+  else if (action === 'fullscreen') {
+    const change = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+    change.catch(() => notify('Полноэкранный режим недоступен'));
+  }
+  else if (action === 'guide' || action === 'confirm-new') openMenu(action);
+  else if (action === 'resume') start();
   else if (action === 'bind') { bindingAction = key; renderMenu(); }
   else if (action === 'reset-bindings') { state.settings.bindings = { ...defaultBindings }; bindingAction = null; saveGame(); renderMenu(); refresh(); }
   else if (action === 'fish') { notify(fish(state, atShore())); saveGame(); start(); }
@@ -540,27 +609,26 @@ function refresh() {
   document.querySelector('#temp').style.width = (state.temp ?? 100) + '%';
   document.querySelector('#stamina').style.width = (state.stamina ?? 100) + '%';
   const weatherRu = weather === 'storm' ? 'ШТОРМ' : weather === 'rain' ? 'ДОЖДЬ' : 'ЯСНО';
-  document.querySelector('#clock').textContent = `ДЕНЬ ${String(state.day).padStart(2, '0')} · ${String(Math.floor(state.time)).padStart(2, '0')}:${String(Math.floor(state.time % 1 * 60)).padStart(2, '0')} · ${weatherRu}`;
+  document.querySelector('#clock').innerHTML = `${icon(state.time < 6 || state.time > 19 ? 'moon' : 'sun')} ДЕНЬ ${String(state.day).padStart(2, '0')} · ${String(Math.floor(state.time)).padStart(2, '0')}:${String(Math.floor(state.time % 1 * 60)).padStart(2, '0')} · ${weatherRu}`;
 
-  const icons = ['❋', '♨', '◉', '✚', '⚒', '⛏', '➶', '🔫'];
-  const html = hotbar.map((key, i) => `<button class="slot ${selected === i ? 'active' : ''} ${state.equipped === key ? 'equipped' : ''}" data-slot="${i}" title="${labels[key]} · ${i + 1}, ${keyName(state.settings.bindings.use)}"><small>${i + 1}</small><span>${icons[i]}</span><b>${state[key]}</b><em>${labels[key]}</em></button>`).join('');
+  const html = hotbar.map((key, i) => `<button class="slot ${selected === i ? 'active' : ''} ${state.equipped === key ? 'equipped' : ''}" data-slot="${i}" title="${labels[key]} · ${i + 1}, ${keyName(state.settings.bindings.use)}"><small>${i + 1}</small><span>${icon(key)}</span><b>${state[key]}</b><em>${labels[key]}</em></button>`).join('');
   if (html !== lastHud) { document.querySelector('#hotbar').innerHTML = html; lastHud = html; }
   document.querySelector('#objective').textContent = boundText(`${Math.min(quests.length - 1, state.quest + 1)}/${quests.length - 1} · ${quests[state.quest]}`);
 
   const badges = [];
   const region = islandAt(player.x, player.z);
-  if (region) badges.push(`<span class="status-badge">${region.name}</span>`);
+  if (region) badges.push(`<span class="status-badge region">${region.name}</span>`);
   if (state.equipped !== 'hands' && (state.durability[state.equipped] ?? 100) <= 20) badges.push(`<span class="status-badge">Прочность: ${state.durability[state.equipped]}% · ремонт у верстака</span>`);
   if (state.craftQueue.length) badges.push(`<span class="status-badge">Крафт: ${labels[state.craftQueue[0].key]} · ${Math.ceil(state.craftQueue[0].remaining)} с · в очереди ${state.craftQueue.length}</span>`);
-  if (state.bleeding > 0) badges.push('<span class="status-badge">🩸 КРОВОТЕЧЕНИЕ</span>');
-  if (state.sick > 0) badges.push('<span class="status-badge sick">🤢 ОТРАВЛЕНИЕ</span>');
-  if (state.temp < 25) badges.push('<span class="status-badge cold">🥶 ХОЛОД</span>');
-  if (weather !== 'clear' && !insideShelter() && !state.cave) badges.push(`<span class="status-badge rain">${weather === 'storm' ? '⛈ ШТОРМ' : '🌧 ДОЖДЬ'}</span>`);
+  if (state.bleeding > 0) badges.push('<span class="status-badge">КРОВОТЕЧЕНИЕ</span>');
+  if (state.sick > 0) badges.push('<span class="status-badge sick">ОТРАВЛЕНИЕ</span>');
+  if (state.temp < 25) badges.push('<span class="status-badge cold">ХОЛОД</span>');
+  if (weather !== 'clear' && !insideShelter() && !state.cave) badges.push(`<span class="status-badge rain">${weather === 'storm' ? 'ШТОРМ' : 'ДОЖДЬ'}</span>`);
   badgesEl.innerHTML = badges.join('');
 
   const heading = ((player.yaw * 180 / Math.PI) % 360 + 360) % 360;
-  controls.textContent = boundText(help);
-  compass.textContent = `${['С', 'СЗ', 'З', 'ЮЗ', 'Ю', 'ЮВ', 'В', 'СВ'][Math.round(heading / 45) % 8]} · Лагерь ${Math.round(Math.hypot(player.x - campX, player.z - campZ))} м · Пещера ${Math.round(Math.hypot(player.x - caveX, player.z - caveZ))} м · Оружие: ${labels[state.equipped] || 'Руки'} · ${keyName(state.settings.bindings.map)} карта`;
+  controls.textContent = boundText('Q  Крафт     B  Стройка     I  Инвентарь     M  Карта     X  Использовать');
+  compass.innerHTML = `${icon("compass")} <b>${['С', 'СЗ', 'З', 'ЮЗ', 'Ю', 'ЮВ', 'В', 'СВ'][Math.round(heading / 45) % 8]}</b> Лагерь ${Math.round(Math.hypot(player.x - campX, player.z - campZ))} м <i></i> Пещера ${Math.round(Math.hypot(player.x - caveX, player.z - caveZ))} м`;
 }
 document.querySelector('#hotbar').addEventListener('click', e => { const slot = e.target.closest('[data-slot]'); if (slot && !state.paused) { selected = Number(slot.dataset.slot); useSelected(); } });
 function checkQuest() { if (advanceQuest(state)) { notify(`Задание выполнено! ${quests[state.quest]}`); audio.play('quest'); saveGame(); } }
@@ -629,7 +697,13 @@ window.addEventListener('keydown', e => {
   if (Object.values(state.settings.bindings).includes(e.code) || /^Digit[1-8]$/.test(e.code)) e.preventDefault();
   if (e.repeat) return;
   if (state.paused) {
-    if (e.code === 'Enter' && menuKind === 'start') start();
+    if (menuKind === 'start' && ['ArrowDown', 'ArrowUp'].includes(e.code)) {
+      e.preventDefault();
+      const buttons = [...card.querySelectorAll('.title-action')], index = buttons.indexOf(document.activeElement);
+      buttons[(index + (e.code === 'ArrowDown' ? 1 : index < 0 ? 0 : -1) + buttons.length) % buttons.length].focus();
+    }
+    else if (e.code === 'Enter' && menuKind === 'start' && !(e.target instanceof HTMLButtonElement)) start();
+    else if (isKey('pause', e.code) && drawTitle && menuKind !== 'start') openMenu('start');
     else if (menuKind !== 'dead' && menuKind !== 'start' && (isKey('pause', e.code) || (isKey('inventory', e.code) && menuKind === 'inventory') || (isKey('craft', e.code) && ['craft', 'fire'].includes(menuKind)) || (isKey('map', e.code) && menuKind === 'map') || (isKey('build', e.code) && menuKind === 'build'))) start();
     return;
   }
@@ -674,7 +748,7 @@ document.addEventListener('mousemove', e => {
     const aimSens = aiming ? 0.55 : 1.0;
     player.yaw -= e.movementX * .0023 * state.settings.sensitivity * aimSens;
     const minPitch = aiming ? -0.7 : -0.16;
-    player.pitch = clamp(player.pitch - e.movementY * .0018 * state.settings.sensitivity * aimSens, minPitch, .9);
+    player.pitch = clamp(player.pitch + e.movementY * .0018 * state.settings.sensitivity * aimSens, minPitch, .9);
   }
 });
 renderer.domElement.addEventListener('contextmenu', e => e.preventDefault());
@@ -699,8 +773,9 @@ const aimRaycaster = new THREE.Raycaster();
 function getCrosshairTargetPoint(range = 100) {
   aimRaycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
   const enemyGroups = enemies.filter(e => e.alive).map(e => e.group);
-  const worldTargets = [...enemyGroups, island, ...buildings.values()];
-  if (!state.cave) worldTargets.push(trunk, stones);
+  const worldTargets = [...enemyGroups, ...buildings.values()];
+  if (!state.cave) worldTargets.push(island, trunk, stones);
+  aimRaycaster.far = range;
   const hits = aimRaycaster.intersectObjects(worldTargets, true);
   let enemyHit = null;
   for (const h of hits) {
@@ -718,6 +793,7 @@ function getMeleeHit(reach = 5.4) {
   aimRaycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
   const objects = [...enemies.filter(e => e.alive).map(e => e.group), ...buildings.values()];
   if (!state.cave) objects.push(trunk, crowns, stones);
+  aimRaycaster.far = player.dist + reach + 6;
   const hits = aimRaycaster.intersectObjects(objects, true);
   for (const hit of hits) {
     const pointDist = Math.hypot(hit.point.x - player.x, hit.point.z - player.z);
@@ -812,7 +888,7 @@ function damageEnemy(e, amount) {
       else if (!state.heavyArmor) { state.heavyArmor = 1; rareMsg = 'ТЯЖЁЛАЯ БРОНЯ'; }
       else if (!state.exoArmor) { state.exoArmor = 1; rareMsg = 'ЭКЗО-БРОНЯ (−85% урона)'; animations.environment.loot('exoArmor', e); }
       else if (!state.crystalAxe) { state.crystalAxe = 1; rareMsg = 'КРИСТАЛЬНЫЙ ТОПОР'; animations.environment.loot('crystalAxe', e); }
-      notify(`🔥 БОСС [${e.name}] ПОВЕРЖЕН! ${rareMsg ? `Получено: ${rareMsg} + ` : ''}+20 патронов, +1 аптечка, +8 руды!`);
+      notify(`БОСС [${e.name}] ПОВЕРЖЕН! ${rareMsg ? `Получено: ${rareMsg} + ` : ''}+20 патронов, +1 аптечка, +8 руды!`);
       animations.environment.loot('bullets', e); animations.environment.loot('ore', e); animations.environment.loot('medkit', e);
     } else if (e.isAnimal) {
       gainSkill(state, 'hunting', 4);
@@ -1020,7 +1096,7 @@ function interact() {
   if (b?.type === 'campfire' || nearFire()) { openMenu('fire'); return; }
   if (atShore()) { openMenu('shore'); return; }
   if (Math.hypot(player.x - 24, player.z + 12) < 4) { collectWater(); return; }
-  if (Math.hypot(caveX - player.x, caveZ - player.z) < 8) { state.cave = true; player.x = caveX - 16; player.z = caveZ; player.y = caveY - 5; player.vy = 0; notify('Пещера · двигайтесь на запад и нажмите E у залежей. Северный проход ведёт к артефакту'); return; }
+  if (Math.hypot(caveX - player.x, caveZ - player.z) < 8) { state.cave = true; player.yaw = Math.PI / 2; player.pitch = .095; player.x = caveX - 16; player.z = caveZ; player.y = caveY - 5; player.vy = 0; notify('Пещера · двигайтесь на запад и нажмите E у залежей. Северный проход ведёт к артефакту'); return; }
   const cache = enemies.find(e => e.cacheOre > 0 && !e.alive && Math.hypot(player.x - e.spawnX, player.z - e.spawnZ) < 4);
   if (cache) { state.ore += cache.cacheOre; cache.cacheOre = 0; cache.cache.visible = false; notify('Тайник стража · +3 руды'); return; }
   action();
@@ -1078,7 +1154,7 @@ const bossTypes = ['golem', 'pyro', 'reaper', 'commander', 'brood'];
 
 function updateEnemies(dt) {
   aiTick++;
-  if (islandAt(player.x, player.z)) { bossHudEl.classList.add('hidden'); for (const e of enemies) e.group.visible = false; return; }
+  if (state.cave || islandAt(player.x, player.z)) { bossHudEl.classList.add('hidden'); for (const e of enemies) e.group.visible = false; return; }
   // 3-Minute Wave Spawning
   if (state.difficulty !== 'peaceful') waveTimer -= dt;
   if (waveTimer <= 0) {
@@ -1091,12 +1167,12 @@ function updateEnemies(dt) {
         const ang = Math.random() * Math.PI * 2;
         e.x = clamp(player.x + Math.cos(ang) * rand(38, 60), -260, 260);
         e.z = clamp(player.z + Math.sin(ang) * rand(38, 60), -260, 260);
-        e.hp = e.maxHp; e.alive = true; e.group.position.set(e.x, terrain(e.x, e.z), e.z);
+        e.hp = e.maxHp; e.alive = true; e.group.position.set(e.x, ground(e.x, e.z), e.z);
         revived++;
       }
     }
     audio.play('wave');
-    notify(`⚔️ НАБЕГ ВРАГОВ (Каждые 3 мин): К вам приближается отряд (${Math.max(3, revived)} врагов)!`);
+    notify(`НАБЕГ ВРАГОВ (Каждые 3 мин): К вам приближается отряд (${Math.max(3, revived)} врагов)!`);
   }
 
   // Frequent Boss Spawns (every 2.5 minutes or at nightfall)
@@ -1117,7 +1193,7 @@ function updateEnemies(dt) {
       chosenBoss.spawnX = chosenBoss.x; chosenBoss.spawnZ = chosenBoss.z;
       chosenBoss.group.position.set(chosenBoss.x, terrain(chosenBoss.x, chosenBoss.z), chosenBoss.z);
       audio.play('boss');
-      notify(`🔥 ПРОБУДИЛСЯ БОСС: [${chosenBoss.name}]! Приготовьтесь к битве!`);
+      notify(`ПРОБУДИЛСЯ БОСС: [${chosenBoss.name}]! Приготовьтесь к битве!`);
     }
   }
 
@@ -1232,56 +1308,40 @@ function updateEnemies(dt) {
       }
       e.attack = e.isBoss ? 1.6 : 1.15;
     }
-    e.group.position.set(e.x, terrain(e.x, e.z), e.z);
+    e.group.position.set(e.x, ground(e.x, e.z), e.z);
     if (!isFar) animations.enemies.get(e).update(stepDt, { speed: Math.hypot(e.x - ox, e.z - oz) / Math.max(.001, stepDt) });
   }
 }
 
-function updateCamera() {
-  const tpPitch = clamp(player.pitch + recoilPitch, -0.16, 0.9);
-  const cp = Math.cos(tpPitch), sp = Math.sin(tpPitch);
-  const target = new THREE.Vector3(player.x, player.y + 2.1, player.z);
-  const desired = new THREE.Vector3(
-    target.x + Math.sin(player.yaw) * player.dist * cp + Math.cos(player.yaw) * .65,
-    target.y + player.dist * sp + 1.2,
-    target.z + Math.cos(player.yaw) * player.dist * cp - Math.sin(player.yaw) * .65
-  );
-  // Prevent 3rd person camera clipping steep terrain/cave without snapping into first-person
-  for (let i = 1; i <= 20; i++) {
-    const t = i / 20, x = target.x + (desired.x - target.x) * t, y = target.y + (desired.y - target.y) * t, z = target.z + (desired.z - target.z) * t;
-    if (y < terrain(x, z) + .55 || (state.cave && (!caveWalkable(x, z) || y > caveY - 1))) {
-      desired.copy(target).lerp(desired, Math.max(.28, (i - 1) / 20));
-      break;
-    }
+const follow = createFollowCamera(camera, {
+  caveY, solidBoxes,
+  nearby: (x,z) => ({ trees: nearbyGrid(treeGrid,x,z), rocks: nearbyGrid(rockGrid,x,z) }),
+});
+
+function contextHint() {
+  if (buildType) return `${labels[buildType]} · R поворот · ЛКМ поставить · ${invalidPlacement || 'Можно строить'}`;
+  if (state.cave) return 'E исследовать / выйти · Запад — руда · Север, затем восток — артефакт';
+  const nearbyHint = expansionUI.hint();
+  if (nearbyHint) return nearbyHint;
+  if (worldChests.some(c => Math.hypot(player.x - c.x, player.z - c.z) < 3.6)) return 'E открыть сундук с припасами';
+  const place = nearbyLocation();
+  if (place) return `E: ${place.name}${place.id === 'radio' && state.rescued ? ' · покинуть остров' : ''}`;
+  const plot = nearbyBuilding('garden');
+  if (plot) {
+    const duration = crops[plot.crop]?.duration || 120;
+    const status = !plot.planted ? 'посадить семена' : plot.growth >= duration ? 'собрать урожай'
+      : !plot.moisture ? 'полить' : `растёт ${Math.floor(plot.growth / duration * 100)}%`;
+    return `E: грядка · ${status}`;
   }
-  desired.y = Math.max(desired.y, terrain(desired.x, desired.z) + .8);
-  if (state.cave) desired.y = Math.min(desired.y, caveY - 1);
-
-  // First-person ADS camera position & forward target (aligned with unconstrained look vector)
-  const fpPitch = clamp(player.pitch + recoilPitch, -0.7, 0.9);
-  const fpCp = Math.cos(fpPitch), fpSp = Math.sin(fpPitch);
-  const rawDesired = new THREE.Vector3(
-    target.x + Math.sin(player.yaw) * player.dist * fpCp + Math.cos(player.yaw) * .65,
-    target.y + player.dist * fpSp + 1.2,
-    target.z + Math.cos(player.yaw) * player.dist * fpCp - Math.sin(player.yaw) * .65
-  );
-  const fpPos = new THREE.Vector3(
-    player.x - Math.sin(player.yaw) * .28,
-    player.y + 2.02,
-    player.z - Math.cos(player.yaw) * .28
-  );
-  const lookDir = target.clone().sub(rawDesired).normalize();
-  const fpTarget = fpPos.clone().addScaledVector(lookDir, 25);
-
-  camera.position.lerpVectors(desired, fpPos, aimBlend);
-  const finalTarget = target.clone().lerp(fpTarget, aimBlend);
-  camera.lookAt(finalTarget);
-
-  const desiredFov = 62 - 17 * aimBlend;
-  if (Math.abs(camera.fov - desiredFov) > 0.05) {
-    camera.fov = desiredFov;
-    camera.updateProjectionMatrix();
-  }
+  if (nearbyBuilding('bed')) return 'E кровать · точка возрождения или сон';
+  if (nearFire()) return 'E костёр · приготовить еду / очистить воду';
+  if (nearbyBuilding()) return 'E взаимодействие с постройкой';
+  if (atShore()) return state.fishing > 0 ? `Поклёвка через ${Math.ceil(state.fishing)} с · Оставайтесь у моря` : 'E: рыбалка / набрать воду';
+  if (Math.hypot(caveX - player.x, caveZ - player.z) < 8) return 'E войти в пещеру';
+  if (Math.hypot(player.x - 24, player.z + 12) < 4) return 'E набрать воду';
+  const target = closestTarget(5);
+  if (target?.id) return `ЛКМ · ${target.id.startsWith('tree-') ? 'Рубить дерево' : 'Добывать камень'}`;
+  return '';
 }
 
 function update(dt) {
@@ -1299,23 +1359,9 @@ function update(dt) {
     weatherTimer = rand(80, 150);
     const r = Math.random();
     weather = r < 0.55 ? 'clear' : r < 0.82 ? 'rain' : 'storm';
-    if (weather !== 'clear') notify(weather === 'storm' ? '⛈ Начался шторм! Укройтесь в доме или разведите костёр' : '🌧 Начался дождь');
+    if (weather !== 'clear') notify(weather === 'storm' ? 'Начался шторм! Укройтесь в доме или разведите костёр' : 'Начался дождь');
   }
   const raining = weather !== 'clear' && !state.cave;
-  rainDrops.visible = raining;
-  if (raining) {
-    const arr = rainDrops.geometry.attributes.position.array;
-    for (let i = 0; i < RAIN_COUNT; i++) {
-      arr[i * 3 + 1] -= dt * (weather === 'storm' ? 28 : 20);
-      if (arr[i * 3 + 1] < 0) {
-        arr[i * 3] = player.x + rand(-22, 22);
-        arr[i * 3 + 1] = player.y + rand(12, 22);
-        arr[i * 3 + 2] = player.z + rand(-22, 22);
-      }
-    }
-    rainDrops.geometry.attributes.position.needsUpdate = true;
-  }
-
   for (const c of worldChests) {
     if (c.cooldown > 0) { c.cooldown = Math.max(0, c.cooldown - dt); if (c.cooldown === 0) c.model.scale.y = 1; }
   }
@@ -1413,7 +1459,7 @@ function update(dt) {
   // Gravity, landing, coyote time & double jump reset
   const floor = floorAt(player.x, player.z, player.y);
   player.vy -= 22 * dt; player.y += player.vy * dt;
-  if (player.y <= floor) {
+  if (player.y <= floor || (player.ground && player.vy <= 0 && player.y - floor < .18)) {
     if (player.vy < -16) state.hp = clamp(state.hp - 8 * difficultyRules[state.difficulty].damage, 0, 100);
     player.y = floor; player.vy = 0; player.ground = true; player.jumps = 0; player.coyote = 0.14;
   } else {
@@ -1432,17 +1478,9 @@ function update(dt) {
   }
 
   avatar.position.set(player.x, player.y, player.z); avatar.rotation.y = player.yaw + Math.PI;
-  avatar.visible = aimBlend < 0.68 && state.hp > 0;
 
-  const dayAngle = (state.time / 24) * Math.PI * 2 - Math.PI / 2;
-  sun.position.set(Math.cos(dayAngle) * 180, Math.sin(dayAngle) * 200, 75);
-  sun.intensity = state.cave ? .08 : clamp((Math.sin(dayAngle) * 2.6 + .15) * (weather === 'storm' ? 0.55 : weather === 'rain' ? 0.75 : 1), .08, 2.6);
-  if (state.cave) scene.background.set('#151e21');
-  else scene.background.setHSL(.53, weather === 'clear' ? .27 : .12, clamp((.37 + Math.sin(dayAngle) * .2) * (weather === 'storm' ? .6 : .95), .10, .62));
-  scene.fog.color.copy(scene.background);
-  scene.fog.density = (state.cave ? .032 : weather === 'storm' ? .007 : weather === 'rain' ? .0045 : .002) + Math.sin(elapsed * .17) * .0002;
-
-  updateEnemies(dt); updateProjectiles(dt); updateCamera();
+  updateEnemies(dt); updateProjectiles(dt);
+  const showAvatar = follow(player, state, aimBlend, recoilPitch, dt);
 
   torchLight.intensity = state.torchOn && state.torch ? 8 + Math.sin(elapsed * 17) * .7 : 0; torchLight.position.set(player.x, player.y + 2, player.z);
   if (muzzleLight.intensity > 0) muzzleLight.intensity = Math.max(0, muzzleLight.intensity - dt * 110);
@@ -1452,44 +1490,58 @@ function update(dt) {
   equipment.update(state);
   fpWeapon.update(dt, state, aimBlend, movement > 0.3);
   animations.player.update(dt, { speed: movement, grounded: player.ground, alive: state.hp > 0, equipped: state.equipped === 'axe' || state.equipped === 'crystalAxe', hasTorch: !!state.torch, torchOn: state.torchOn });
+  avatar.visible = showAvatar;
   animations.update(dt, elapsed);
   if (movement > .2 && player.ground && stepTimer <= 0) { audio.play('step'); stepTimer = isSprinting ? .24 : .4; }
   audio.update(Math.hypot(player.x, player.z), elapsed, state.cave);
-  crystal.rotation.y = elapsed * .45; crystal.position.y = caveY + 1 + Math.sin(elapsed * 2) * .16; caveLight.intensity = 20 + Math.sin(elapsed * 2) * 5; motes.rotation.y = elapsed * .008;
+  crystal.rotation.y = elapsed * .45; crystal.position.y = caveY + 1 + Math.sin(elapsed * 2) * .16; caveLight.intensity = 20 + Math.sin(elapsed * 2) * 5;
   for (const [record, model] of buildings) if (record.type === 'campfire') { const flames = model.getObjectByName('campfire-flames'); flames.scale.y = 1 + Math.sin(elapsed * 12) * .12; }
   if (mouseDown) action();
 
-  const { enemyMesh } = getCrosshairTargetPoint(85);
-  crossEl.classList.toggle('hit', !!enemyMesh);
   crossEl.classList.toggle('ads', aimBlend > 0.5);
 
   if (uiTimer > .1) {
+    crossEl.classList.toggle('hit', !!getCrosshairTargetPoint(85).enemyMesh);
     uiTimer = 0; checkQuest(); refresh(); updatePreview(); updateGardenModels();
-    const wChest = worldChests.find(c => Math.hypot(player.x - c.x, player.z - c.z) < 3.6);
-    hint.textContent = buildType ? `${labels[buildType]} · R поворот · ЛКМ поставить · ${invalidPlacement || 'Можно строить'}` : state.cave ? 'E исследовать / выйти · Запад: руда · Северный проход, затем восток: артефакт' : wChest ? 'E открыть сундук с припасами' : nearFire() ? 'E костёр · приготовить еду / очистить воду' : nearbyBuilding('bed') ? 'E кровать · спавн (ночью — спать)' : nearbyBuilding() ? 'E взаимодействие с постройкой' : `ЛКМ атака/добыча · ПКМ прицел · V разобрать · G сменить: ${labels[state.equipped] || 'Руки'}`;
-    hint.classList.add('show');
-    if (!buildType && !wChest) {
-      const place = nearbyLocation(), plot = nearbyBuilding('garden');
-      if (state.cave) hint.textContent = 'E: исследовать / выйти · Запад: руда · Северный проход, затем восток: артефакт';
-      else if (place) hint.textContent = `E: ${place.name}${place.id === 'radio' && state.rescued ? ' · покинуть остров' : ''}`;
-      else if (plot) hint.textContent = `E: грядка · ${!plot.planted ? 'посадить семена' : plot.growth >= (crops[plot.crop]?.duration || 120) ? 'собрать урожай' : !plot.moisture ? 'полить' : `растёт ${Math.floor(plot.growth / (crops[plot.crop]?.duration || 120) * 100)}%`}`;
-      else if (atShore()) hint.textContent = state.fishing > 0 ? `Поклёвка через ${Math.ceil(state.fishing)} с · Оставайтесь у моря` : 'E: рыбалка / набрать воду';
-    }
-    if (!buildType && expansionUI.hint()) hint.textContent = expansionUI.hint();
-    hint.textContent = boundText(hint.textContent);
+    const message = boundText(contextHint());
+    if (hint.textContent !== message) hint.textContent = message;
+    hint.classList.toggle('show', !!message);
   }
   if (saveTimer > 20) { saveTimer = 0; if (state.hp > 0) saveGame(); }
   if (state.hp <= 0) { resetNight(); buildType = null; disposePreview(); openMenu('dead'); saveGame(); }
 }
 
-applySettings(); openMenu(state.hp <= 0 ? 'dead' : state.escaped ? 'victory' : 'start'); refresh(); updateCamera(); updateGardenModels();
+applySettings();
+openMenu(state.hp <= 0 ? 'dead' : state.escaped ? 'victory' : 'start');
+refresh();
+follow(player, state, aimBlend, recoilPitch);
+updateGardenModels();
+daylight(player, state, weather, elapsed);
 let previous = performance.now(), accumulator = 0;
+let drawTitle = menuKind === 'start' ? createTitleScene(animations.applyTextures) : null;
 const fixed = 1 / 60;
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min((now - previous) / 1000, .05); previous = now;
   if (toastTimer > 0) { toastTimer -= dt; if (toastTimer <= 0) toast.classList.remove('show'); }
-  if (!state.paused) { accumulator += dt; while (accumulator >= fixed) { update(fixed); accumulator -= fixed; if (state.paused) { accumulator = 0; break; } } wave(elapsed); }
+  if (drawTitle) {
+    drawTitle.render(renderer, dt, camera.aspect);
+    return;
+  }
+  if (!state.paused) {
+    accumulator += dt;
+    while (accumulator >= fixed) {
+      update(fixed);
+      accumulator -= fixed;
+      if (state.paused) { accumulator = 0; break; }
+    }
+    island.material.userData.feet.value.copy(avatar.position);
+    island.visible = ocean.visible = mountains.visible = !state.cave;
+    minerals.visible = state.cave;
+    daylight(player, state, weather, elapsed);
+    meadow(player, islandAt(player.x,player.z), state.cave, state.settings.quality, elapsed);
+    weatherEffects(player, weather, state.cave, state.time < 6 || state.time > 19, elapsed);
+  }
   renderer.render(scene, camera);
 }
 requestAnimationFrame(frame);

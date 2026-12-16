@@ -1,53 +1,79 @@
+import { sculpt } from './sculpt.js';
 import * as THREE from 'three';
 import { mesh, bevelBox, beam, mergeParts, batchByMaterial, crag, material } from './geometry.js';
 
 export function createPineGeometries() {
-  const trunk = new THREE.Group(), crown = new THREE.Group();
-  mesh(trunk, 'bark', new THREE.CylinderGeometry(.21, .37, 3.4, 9, 3), 'wood', '#ffffff');
-  for (let i = 0; i < 7; i++) {
-    const angle = i * 2.4;
-    beam(trunk, 'branch', [0, .1 + i * .18, 0], [Math.cos(angle) * .8, .5 + i * .18, Math.sin(angle) * .8], .12);
+  const trunk = sculpt(), crown = sculpt();
+  trunk.rod('#664336', [0, -2.09, 0], [0, 4.1, 0], .34, .085, 8);
+  for (let i = 0; i < 6; i++) {
+    const x = Math.sin(i * 2.4), z = Math.cos(i * 2.4);
+    trunk.rod('#51362d', [0, -.74, 0], [x * .64, -1.92, z * .64], .205, .095, 5);
+    trunk.rod('#6d4835', [0, .15 + i * .27, 0], [x * .99, .63 + i * .27, z * .99], .098, .02, 5);
   }
-  for (let i = 0; i < 4; i++) {
-    const height = [2.5, 2.3, 2.05, 1.7][i], radius = [2.2, 1.8, 1.35, .85][i];
-    const geometry = new THREE.ConeGeometry(radius, height, 11, 2);
-    const positions = geometry.attributes.position;
-    for (let v = 0; v < positions.count; v++) {
-      const x = positions.getX(v), y = positions.getY(v), z = positions.getZ(v);
-      const r = 1 + Math.sin(Math.atan2(z, x) * 5 + i * 2) * .1;
-      positions.setXYZ(v, x * r, y + Math.sin(x * 3 + z * 2) * .09, z * r);
+  // Each whorl has alternating tips and deep cuts, with darker undersides.
+  const palette = ['#17413d', '#185049', '#206057', '#296c58', '#367b5c', '#45865b', '#60965a'];
+  for (let tier = 0; tier < palette.length; tier++) {
+    const r = 2.1 - tier * .249;
+    const cone = new THREE.ConeGeometry(r, 2.45 - tier * .162, 18, 2);
+    const p = cone.attributes.position;
+    for (let j = 0; j < p.count; j++) {
+      const x = p.getX(j), z = p.getZ(j), u = Math.hypot(x, z) / r;
+      const a = Math.atan2(x, z) + tier * 1.82;
+      const tip = Math.cos(a * 9) * .5 + .5;
+      const f = (.67 + tip * .38 + .093 * Math.sin(a * 5)) * (u < .8 ? 1.21 : 1);
+      p.setXYZ(j, x * f, p.getY(j) + u * (.23 - .48 * tip + .13 * Math.sin(3 * a)), z * f);
     }
-    geometry.computeVertexNormals();
-    mesh(crown, 'needles', geometry, 'leaves', '#ffffff', [0, -1.25 + i * 1.02, 0]);
+    crown.add(cone, palette[tier], [0, -1.36 + tier * .617, 0], [1, 1, 1], [.059 * Math.sin(tier), tier * 2.4, .05]);
   }
-  return { trunk: mergeParts(trunk.children), crown: mergeParts(crown.children) };
+  return { trunk: trunk.geometry(), crown: crown.geometry() };
+}
+
+export function forestMaterial() {
+  const material = new THREE.MeshStandardMaterial({ roughness: .96, vertexColors: true });
+  material.userData.painted = true;
+  return material;
 }
 
 export function createPine() {
   const group = new THREE.Group(); group.name = 'pine';
-  const geometry = createPineGeometries();
-  mesh(group, 'trunk', geometry.trunk, 'wood', '#d0b79b', [0, 1.7, 0]);
-  mesh(group, 'crown', geometry.crown, 'leaves', '#c1d6b6', [0, 5, 0]);
+  for (const [name, geometry] of Object.entries(createPineGeometries())) {
+    const tree = new THREE.Mesh(geometry, forestMaterial());
+    tree.name = name;
+    tree.position.y = name === 'trunk' ? 1.7 : 5;
+    tree.castShadow = tree.receiveShadow = true;
+    group.add(tree);
+  }
   return group;
 }
 
 export function createRockGeometry() {
-  const group = new THREE.Group();
-  const main = mesh(group, 'rock', crag(1.2, 1, 2), 'stone', '#ffffff');
-  main.scale.set(1, .85, .9);
-  const shard = mesh(group, 'outcrop', crag(.48, 0, 7), 'stone', '#ffffff', [.72, -.2, .35]);
-  shard.rotation.set(.2, .5, -.3);
-  return mergeParts(group.children);
+  const stones = sculpt();
+  stones.add(crag(1, 1, 2), '#73767b', [0, -.125, 0], [1.13, 1.083, .968], [.04, -.29, .16]);
+  stones.add(crag(.63, 0, 6), '#555d63', [.58, -.296, .423], [1, 1, 1], [.16, .46, -.22]);
+  stones.add(crag(.52, 0, 4), '#51585e', [-.563, -.284, -.43]);
+  for (let i = 0; i < 5; i++) {
+    const x = Math.sin(i * 2.4), z = Math.cos(i * 2.4);
+    stones.oval(i % 2 ? '#bc9f72' : '#d4c09c', [x * .662, .602, z * .569], [.157, .203, .104], [.17, i * 2.4, .39]);
+  }
+  return stones.geometry();
 }
 
 export function createRock() {
   const group = new THREE.Group(); group.name = 'rock';
-  mesh(group, 'boulder', createRockGeometry(), 'stone', '#c6ccc5', [0, .6, 0]);
+  const stone = new THREE.Mesh(createRockGeometry(), forestMaterial());
+  stone.name = 'boulder';
+  stone.position.y = .4;
+  stone.castShadow = stone.receiveShadow = true;
+  group.add(stone);
   return group;
 }
 
 export function createShelter() {
   const group = new THREE.Group(); group.name = 'shelter';
+  for (const x of [-4, 0, 4]) for (const z of [-3.5, 3.5]) {
+    mesh(group, 'footing', new THREE.CylinderGeometry(.232, .278, 2.21, 7), 'wood', '#8a6950', [x, -.92, z]);
+  }
+  for (const z of [-3.55, 0, 3.55]) mesh(group, 'joist', bevelBox(8.64, .26, .32), 'wood', '#875b40', [0, .034, z]);
   for (let i = 0; i < 14; i++) mesh(group, `deck-${i}`, bevelBox(9, .2, .55), 'wood', i % 3 ? '#c4ad90' : '#b6a18c', [0, .25, (i - 6.5) * .57]);
   for (const x of [-3, 3]) for (const z of [-2, 2]) {
     beam(group, 'post', [x, .35, z], [x, 3.6, z], .25);
@@ -145,7 +171,13 @@ export function createCampfire() {
   }
   batchByMaterial(group);
   const flames = new THREE.Group(); flames.name = 'campfire-flames';
-  for (let i = 0; i < 5; i++) mesh(flames, `flame-${i}`, new THREE.ConeGeometry(.2, .85, 7), 'flame', '#ffcf75', [Math.sin(i * 2.4) * .2, .63, Math.cos(i * 2.4) * .2], { emissive: '#ff8f28', emissiveIntensity: 1.5, transparent: true, opacity: .9, depthWrite: false });
+  for (let i = 0; i < 8; i++) {
+    const h = i ? .56 + .15 * Math.sin(i * 5) : .95;
+    const fire = new THREE.LatheGeometry([[0, 0], [.14, .025], [.174, h * .32], [.086, h * .62], [0, h]].map(p => new THREE.Vector2(...p)), 6);
+    fire.rotateZ(.19 * Math.sin(i * 2.4));
+    const color = i % 2 ? '#ff5211' : '#ffb524';
+    mesh(flames, 'flame-' + i, fire, 'flame', color, [i ? Math.sin(i * 2.4) * .23 : 0, .2, i ? Math.cos(i * 2.4) * .23 : 0], { emissive: color, emissiveIntensity: 2.5 });
+  }
   group.add(flames);
   return group;
 }
